@@ -1,1 +1,86 @@
+@import '@fontsource-variable/manrope';
+@import '@fontsource/unbounded/cyrillic-600.css';
+@import '@fontsource/unbounded/latin-600.css';
+@import '@fontsource/unbounded/cyrillic-800.css';
+@import '@fontsource/unbounded/latin-800.css';
 @import 'tailwindcss';
+
+/*
+ * "Market stall" palette: warm paper background, terracotta for actions, mustard for money
+ * highlights, bottle green for good news, plum for the owner's personal wallet (always apart
+ * from the store's cash). Text colours keep at least 4.5:1 contrast on paper.
+ */
+@theme {
+  --font-sans: 'Manrope Variable', system-ui, sans-serif;
+  --font-display: 'Unbounded', 'Manrope Variable', system-ui, sans-serif;
+
+  --color-paper: #f6efe3;
+  --color-paper-2: #efe5d4;
+  --color-card: #fffaf2;
+  --color-line: #e2d5c0;
+  --color-ink: #2b2118;
+  --color-ink-2: #5e4f40;
+  --color-muted: #7a6a58;
+
+  --color-terra: #c8553d;
+  --color-terra-dark: #a7412b;
+  --color-terra-soft: #f6ddd3;
+  --color-mustard: #e0a526;
+  --color-mustard-soft: #f8e7bd;
+  --color-bottle: #2f5d50;
+  --color-bottle-soft: #d7e6df;
+  --color-loss: #b23a2e;
+  --color-loss-soft: #f5d6d1;
+  --color-plum: #5b4b8a;
+  --color-plum-soft: #e4def3;
+
+  --radius-card: 1.25rem;
+  --shadow-card: 0 1px 0 #e2d5c0, 0 8px 24px -12px rgb(43 33 24 / 0.25);
+}
+
+@layer base {
+  html {
+    background: var(--color-paper);
+    color: var(--color-ink);
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    font-family: var(--font-sans);
+    min-height: 100dvh;
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-mustard);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+}
+
+@utility num {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum';
+}
+
+@utility card {
+  background: var(--color-card);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@keyframes bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-2px);
+  }
+}

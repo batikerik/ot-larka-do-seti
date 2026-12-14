@@ -1,0 +1,98 @@
+import type {
+  CommandResponse,
+  GameView,
+  OperationsPage,
+  PlayerCommand,
+  ReconciliationResponse,
+  ReportResponse,
+  StockRow,
+} from '@game/domain';
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
+import { api, toQuery } from './api.ts';
+import { emitOperations } from './events.ts';
+
+export const useGame = () =>
+  useQuery({ queryKey: ['game'], queryFn: () => api<GameView>('/game') });
+
+export const useStock = (storeId: number) =>
+  useQuery({
+    queryKey: ['stock', storeId],
+    queryFn: () => api<StockRow[]>(`/stores/${storeId}/stock`),
+  });
+
+export const useFeed = (storeId?: number) =>
+  useQuery({
+    queryKey: ['operations', 'feed', storeId],
+    queryFn: () => api<OperationsPage>(`/operations${toQuery({ limit: 40, storeId })}`),
+  });
+
+export interface JournalFilters {
+  search?: string;
+  types?: string[];
+  sources?: string[];
+  storeId?: number;
+  productId?: number;
+  dayFrom?: number;
+  dayTo?: number;
+  sort: 'id' | 'day' | 'cashDelta';
+  order: 'asc' | 'desc';
+}
+
+export const JOURNAL_PAGE = 200;
+
+/** Server-side pages for the virtualised journal table. */
+export const useJournal = (filters: JournalFilters) =>
+  useInfiniteQuery({
+    queryKey: ['operations', 'journal', filters],
+    queryFn: ({ pageParam }) =>
+      api<OperationsPage>(
+        `/operations${toQuery({ ...filters, limit: JOURNAL_PAGE, offset: pageParam })}`,
+      ),
+    initialPageParam: 0,
+    getNextPageParam: (last, pages) => {
+      const loaded = pages.reduce((n, p) => n + p.rows.length, 0);
+      return loaded < last.totals.count ? loaded : undefined;
+    },
+    placeholderData: keepPreviousData,
+  });
+
+export const useReport = (params: { storeId?: number; dayFrom?: number; dayTo?: number }) =>
+  useQuery({
+    queryKey: ['report', params],
+    queryFn: () => api<ReportResponse>(`/reports${toQuery(params)}`),
+    placeholderData: keepPreviousData,
+  });
+
+export const useReconciliation = () =>
+  useQuery({
+    queryKey: ['reconciliation'],
+    queryFn: () => api<ReconciliationResponse>('/reconciliation'),
+  });
+
+/** Sends a player action; on success every view refetches, so all numbers stay consistent. */
+export function useCommand() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (command: PlayerCommand) =>
+      api<CommandResponse>('/operations', { method: 'POST', body: command }),
+    onSuccess: (data) => {
+      qc.setQueryData(['game'], data.game);
+      emitOperations(data.operations);
+      void qc.invalidateQueries();
+    },
+  });
+}
+
+export function useNewGame() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (seed?: number) => api<GameView>('/game/new', { method: 'POST', body: { seed } }),
+    onSuccess: () => qc.invalidateQueries(),
+  });
+}

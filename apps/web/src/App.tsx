@@ -1,24 +1,44 @@
-import { formatMoney } from '@game/domain';
-import { useEffect, useState } from 'react';
-
-type Health = 'loading' | 'ok' | 'error';
+import { KpiBar } from './components/KpiBar.tsx';
+import { Layout } from './components/Layout.tsx';
+import { ErrorBox, Spinner } from './components/ui.tsx';
+import { useGame } from './lib/queries.ts';
+import { useRoute } from './lib/router.ts';
+import { StoreContext } from './lib/store-context.tsx';
+import { JournalScreen } from './screens/JournalScreen.tsx';
+import { PlaceholderScreen } from './screens/PlaceholderScreen.tsx';
+import { ReconciliationScreen } from './screens/ReconciliationScreen.tsx';
+import { ShopScreen } from './screens/ShopScreen.tsx';
+import { StockScreen } from './screens/StockScreen.tsx';
 
 export function App() {
-  const [health, setHealth] = useState<Health>('loading');
+  const [route, navigate] = useRoute();
+  const game = useGame();
 
-  useEffect(() => {
-    fetch('/api/health')
-      .then((r) => setHealth(r.ok ? 'ok' : 'error'))
-      .catch(() => setHealth('error'));
-  }, []);
+  if (game.isPending) return <Spinner label="Открываем ларёк…" />;
+  if (game.isError) {
+    return (
+      <div className="mx-auto max-w-lg p-6">
+        <ErrorBox error={game.error} onRetry={() => void game.refetch()} />
+      </div>
+    );
+  }
 
+  const storeId = game.data.stores[0]?.id ?? 1;
   return (
-    <main className="mx-auto max-w-xl p-8 font-sans">
-      <h1 className="text-2xl font-bold">От ларька до торговой сети</h1>
-      <p className="mt-2">Каркас проекта. Стартовый капитал: {formatMoney(2_000_000)}</p>
-      <p className="mt-2" data-testid="api-status">
-        API: {health === 'loading' ? 'проверяю…' : health === 'ok' ? 'на связи' : 'недоступен'}
-      </p>
-    </main>
+    <StoreContext.Provider value={storeId}>
+      <Layout
+        route={route}
+        onNavigate={navigate}
+        top={<KpiBar game={game.data} storeId={storeId} />}
+      >
+        {route === 'shop' && <ShopScreen game={game.data} />}
+        {route === 'stock' && <StockScreen game={game.data} />}
+        {route === 'journal' && <JournalScreen game={game.data} />}
+        {route === 'reconciliation' && <ReconciliationScreen />}
+        {(route === 'automation' || route === 'analytics' || route === 'growth') && (
+          <PlaceholderScreen route={route} />
+        )}
+      </Layout>
+    </StoreContext.Provider>
   );
 }

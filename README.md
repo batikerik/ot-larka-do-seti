@@ -13,6 +13,6 @@ npm install
 npm run dev
 ```
 
-Веб: http://localhost:5173, API: http://127.0.0.1:3001.
+Веб: http://localhost:5173, API: http://127.0.0.1:3001 (порт API меняется переменной `API_PORT`).
 
 `npm run check` — типы, линт, форматирование и тесты.

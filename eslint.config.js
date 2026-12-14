@@ -13,6 +13,10 @@ export default tseslint.config(
   {
     files: ['apps/web/**/*.{ts,tsx}'],
     plugins: { 'react-hooks': reactHooks },
-    rules: reactHooks.configs.recommended.rules,
+    rules: {
+      ...reactHooks.configs.recommended.rules,
+      // Only relevant to the React Compiler, which this project does not use.
+      'react-hooks/incompatible-library': 'off',
+    },
   },
 );
