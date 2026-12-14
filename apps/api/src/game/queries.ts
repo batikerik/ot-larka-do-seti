@@ -87,6 +87,10 @@ function operationsFilter(q: Partial<OperationsQuery>) {
     where.push('o.source IN (SELECT value FROM json_each(@sources))');
     params.sources = JSON.stringify(q.sources);
   }
+  if (q.ruleId !== undefined) {
+    where.push('o.rule_id = @ruleId');
+    params.ruleId = q.ruleId;
+  }
   if (q.dayFrom !== undefined) {
     where.push('o.day >= @dayFrom');
     params.dayFrom = q.dayFrom;

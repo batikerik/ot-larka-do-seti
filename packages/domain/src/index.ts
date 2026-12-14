@@ -7,3 +7,6 @@ export * from './money.ts';
 export * from './operations.ts';
 export * from './reports.ts';
 export * from './types.ts';
+export * from './automation.ts';
+export * from './rng.ts';
+export * from './simulation.ts';

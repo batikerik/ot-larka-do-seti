@@ -1,18 +1,26 @@
 import {
   applyCommand,
+  DomainError,
+  storeEconomics,
+  simulateDay,
   CATALOG,
   START,
+  STORE_LEVELS,
   STAGE_LABELS,
   type Command,
   type CommandContext,
   type CommandResponse,
   type GameView,
+  type DayReport,
+  type RunDaysResponse,
+  type StoreView,
   type OperationSource,
   type Stage,
   type StockRow,
 } from '@game/domain';
 import { resetDatabase, type Db } from '../db/database.ts';
 import { getOperationsByIds } from './queries.ts';
+import { buildDayParams, toDayReport } from './days.ts';
 import { commitResult, loadState } from './state.ts';
 
 export const DEFAULT_SEED = 42;
@@ -54,7 +62,7 @@ export class GameService {
         for (const p of CATALOG) {
           insertProduct.run(p.sku, p.name, p.icon, p.unitCost, p.price, p.stage);
         }
-        const storeId = this.openStore(START.storeName, START.capacity, 1, ['stall']);
+        const storeId = this.openStore(START.storeName, 'stall', 1, ['stall']);
         this.applyAndCommit(
           { type: 'capital', storeId, amount: START.capital },
           { source: 'system' },
@@ -63,11 +71,13 @@ export class GameService {
       .immediate();
   }
 
-  private openStore(name: string, capacity: number, day: number, stages: Stage[]) {
+  private openStore(name: string, level: 'stall' | 'shop', day: number, stages: Stage[]) {
     const storeId = Number(
       this.db
-        .prepare('INSERT INTO stores (name, opened_day, cash, capacity) VALUES (?, ?, 0, ?)')
-        .run(name, day, capacity).lastInsertRowid,
+        .prepare(
+          'INSERT INTO stores (name, opened_day, cash, capacity, level) VALUES (?, ?, 0, ?, ?)',
+        )
+        .run(name, day, STORE_LEVELS[level].storage, level).lastInsertRowid,
     );
     this.db
       .prepare(
@@ -95,16 +105,57 @@ export class GameService {
     return commitResult(this.db, before, applyCommand(before, command, full));
   }
 
+  /**
+   * Simulates the current day (rent, customers, automation) in one IMMEDIATE transaction and
+   * moves the game to the next day. A refused day (rent not covered) changes nothing.
+   */
+  private simulateOneDay(): DayReport {
+    return this.db
+      .transaction(() => {
+        const g = this.gameRow();
+        const before = loadState(this.db);
+        const params = buildDayParams(this.db, g.day, g.seed, START.deliveryFee);
+        const result = simulateDay(before, params);
+        commitResult(this.db, before, result);
+        const report = toDayReport(this.db, g.day, result);
+        this.db
+          .prepare('INSERT INTO day_log (day, summary, created_at) VALUES (?, ?, ?)')
+          .run(g.day, JSON.stringify(report), new Date().toISOString());
+        this.db.prepare('UPDATE game SET day = day + 1 WHERE id = 1').run();
+        return report;
+      })
+      .immediate();
+  }
+
+  /**
+   * Runs up to `days` days. Each day is its own transaction, so a run that stops on day k keeps
+   * days 1..k−1 and reports why it stopped (usually: a store cannot pay its rent).
+   */
+  runDays(days: number): RunDaysResponse {
+    const reports: DayReport[] = [];
+    let stoppedBy: RunDaysResponse['stoppedBy'] = null;
+    for (let i = 0; i < days; i += 1) {
+      try {
+        reports.push(this.simulateOneDay());
+      } catch (e) {
+        if (!(e instanceof DomainError)) throw e;
+        stoppedBy = { code: e.code, message: e.message, details: e.details };
+        break;
+      }
+    }
+    return { reports, stoppedBy, game: this.getGame() };
+  }
+
   getGame(): GameView {
     const g = this.gameRow();
     const stores = this.db
       .prepare(
-        `SELECT s.id, s.name, s.opened_day AS openedDay, s.cash, s.capacity,
-                COALESCE(SUM(sp.qty), 0) AS unitsOnHand
+        `SELECT s.id, s.name, s.opened_day AS openedDay, s.cash, s.capacity, s.level,
+                s.has_cashier AS hasCashier, COALESCE(SUM(sp.qty), 0) AS unitsOnHand
          FROM stores s LEFT JOIN store_products sp ON sp.store_id = s.id
          GROUP BY s.id ORDER BY s.id`,
       )
-      .all() as GameView['stores'];
+      .all() as (Omit<StoreView, 'hasCashier'> & { hasCashier: number })[];
     const products = this.db
       .prepare('SELECT id, sku, name, icon, unit_cost AS unitCost, stage FROM products ORDER BY id')
       .all() as GameView['products'];
@@ -115,7 +166,11 @@ export class GameService {
       stageLabel: STAGE_LABELS[g.stage],
       ownerWallet: g.owner_wallet,
       deliveryFee: START.deliveryFee,
-      stores,
+      stores: stores.map((s) => ({
+        ...s,
+        ...storeEconomics(s.level, s.hasCashier === 1),
+        hasCashier: s.hasCashier === 1,
+      })),
       products,
     };
   }

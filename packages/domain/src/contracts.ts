@@ -34,6 +34,7 @@ export const operationsQuerySchema = z.object({
   search: z.string().trim().max(100).optional(),
   types: csvOf(OPERATION_TYPES).optional(),
   sources: csvOf(OPERATION_SOURCES).optional(),
+  ruleId: z.coerce.number().int().positive().optional(),
   storeId: z.coerce.number().int().positive().optional(),
   productId: z.coerce.number().int().positive().optional(),
   dayFrom: z.coerce.number().int().min(0).optional(),
@@ -60,3 +61,20 @@ export const newGameSchema = z.object({
     .max(2 ** 31 - 1)
     .optional(),
 });
+
+const ruleFields = {
+  threshold: z.number().int().min(1).max(10_000),
+  orderQty: z.number().int().min(1).max(10_000),
+  maxCashPct: z.number().int().min(1).max(100).nullable(),
+};
+
+export const ruleCreateSchema = z.object({ storeId: id, productId: id, ...ruleFields });
+export type RuleCreate = z.infer<typeof ruleCreateSchema>;
+
+export const ruleUpdateSchema = z
+  .object({ ...ruleFields, enabled: z.boolean() })
+  .partial()
+  .refine((v) => Object.keys(v).length > 0, 'Нечего менять');
+export type RuleUpdate = z.infer<typeof ruleUpdateSchema>;
+
+export const runDaysSchema = z.object({ days: z.number().int().min(1).max(365).default(1) });

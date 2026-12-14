@@ -5,6 +5,9 @@ import type {
   PlayerCommand,
   ReconciliationResponse,
   ReportResponse,
+  RuleCreate,
+  RuleUpdate,
+  RuleView,
   StockRow,
 } from '@game/domain';
 import {
@@ -94,5 +97,27 @@ export function useNewGame() {
   return useMutation({
     mutationFn: (seed?: number) => api<GameView>('/game/new', { method: 'POST', body: { seed } }),
     onSuccess: () => qc.invalidateQueries(),
+  });
+}
+
+export const useRules = () =>
+  useQuery({ queryKey: ['rules'], queryFn: () => api<RuleView[]>('/rules') });
+
+/** Create, change or delete an automation rule; the rule list refetches afterwards. */
+export function useRuleMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (
+      action:
+        | { type: 'create'; rule: RuleCreate }
+        | { type: 'update'; id: number; patch: RuleUpdate }
+        | { type: 'delete'; id: number },
+    ): Promise<unknown> =>
+      action.type === 'create'
+        ? api<RuleView>('/rules', { method: 'POST', body: action.rule })
+        : action.type === 'update'
+          ? api<RuleView>(`/rules/${action.id}`, { method: 'PATCH', body: action.patch })
+          : api<void>(`/rules/${action.id}`, { method: 'DELETE' }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['rules'] }),
   });
 }

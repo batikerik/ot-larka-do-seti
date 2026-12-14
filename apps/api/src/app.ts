@@ -4,13 +4,20 @@ import {
   operationsQuerySchema,
   playerCommandSchema,
   reportQuerySchema,
+  ruleCreateSchema,
+  ruleUpdateSchema,
+  runDaysSchema,
   type ApiErrorBody,
 } from '@game/domain';
 import Fastify from 'fastify';
 import { z, ZodError } from 'zod';
 import { openDatabase, type Db } from './db/database.ts';
 import { buildPeriodReport, buildReconciliation, listOperations } from './game/queries.ts';
+import { listDayReports } from './game/days.ts';
+import { createRule, deleteRule, listRules, updateRule } from './game/rules.ts';
 import { GameService } from './game/service.ts';
+
+const idParams = z.object({ id: z.coerce.number().int().positive() });
 
 export interface AppOptions {
   /** SQLite file path, or ':memory:' for tests. Defaults to data/game.db. */
@@ -91,6 +98,40 @@ export function buildApp(options: AppOptions = {}) {
   app.get('/api/reports', (req) => buildPeriodReport(db, reportQuerySchema.parse(req.query)));
 
   app.get('/api/reconciliation', () => buildReconciliation(db));
+
+  /** Simulates 1..365 days; each day is atomic, the run stops at the first refused day. */
+  app.post('/api/days/run', (req) => game.runDays(runDaysSchema.parse(req.body ?? {}).days));
+
+  app.get('/api/days', (req) => {
+    const { limit } = z
+      .object({ limit: z.coerce.number().int().min(1).max(365).default(30) })
+      .parse(req.query);
+    return listDayReports(db, limit);
+  });
+
+  const ruleNotFound = (id: number) => ({
+    error: { code: 'unknown_rule', message: `Правило #${id} не найдено.` },
+  });
+
+  app.get('/api/rules', () => listRules(db));
+
+  app.post('/api/rules', (req, reply) => {
+    const id = createRule(db, ruleCreateSchema.parse(req.body), game.getGame().day);
+    return reply.status(201).send(listRules(db).find((r) => r.id === id));
+  });
+
+  app.patch('/api/rules/:id', (req, reply) => {
+    const { id } = idParams.parse(req.params);
+    if (!updateRule(db, id, ruleUpdateSchema.parse(req.body)))
+      return reply.status(404).send(ruleNotFound(id));
+    return listRules(db).find((r) => r.id === id);
+  });
+
+  app.delete('/api/rules/:id', (req, reply) => {
+    const { id } = idParams.parse(req.params);
+    if (!deleteRule(db, id)) return reply.status(404).send(ruleNotFound(id));
+    return reply.status(204).send();
+  });
 
   return app;
 }

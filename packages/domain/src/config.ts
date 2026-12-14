@@ -19,6 +19,10 @@ export interface ProductSpec {
   price: number;
   /** The stage at which the product becomes available. */
   stage: Stage;
+  /** Expected units wanted per day at the default price, before the store's local taste. */
+  baseDemand: number;
+  /** Price sensitivity: demand × (defaultPrice / price) ^ elasticity. */
+  elasticity: number;
 }
 
 /** Supplier catalog. Prices are in kopecks. */
@@ -30,6 +34,8 @@ export const CATALOG: readonly ProductSpec[] = [
     unitCost: rubles(25),
     price: rubles(45),
     stage: 'stall',
+    baseDemand: 14,
+    elasticity: 1.6,
   },
   {
     sku: 'bread',
@@ -38,6 +44,8 @@ export const CATALOG: readonly ProductSpec[] = [
     unitCost: rubles(35),
     price: rubles(55),
     stage: 'stall',
+    baseDemand: 12,
+    elasticity: 1.2,
   },
   {
     sku: 'milk',
@@ -46,6 +54,8 @@ export const CATALOG: readonly ProductSpec[] = [
     unitCost: rubles(70),
     price: rubles(105),
     stage: 'stall',
+    baseDemand: 8,
+    elasticity: 1.1,
   },
   {
     sku: 'chips',
@@ -54,6 +64,8 @@ export const CATALOG: readonly ProductSpec[] = [
     unitCost: rubles(90),
     price: rubles(150),
     stage: 'stall',
+    baseDemand: 7,
+    elasticity: 1.8,
   },
   {
     sku: 'gum',
@@ -62,6 +74,8 @@ export const CATALOG: readonly ProductSpec[] = [
     unitCost: rubles(30),
     price: rubles(55),
     stage: 'stall',
+    baseDemand: 9,
+    elasticity: 1.7,
   },
   {
     sku: 'coffee',
@@ -70,6 +84,8 @@ export const CATALOG: readonly ProductSpec[] = [
     unitCost: rubles(60),
     price: rubles(120),
     stage: 'stall',
+    baseDemand: 10,
+    elasticity: 1.5,
   },
   {
     sku: 'apples',
@@ -78,6 +94,8 @@ export const CATALOG: readonly ProductSpec[] = [
     unitCost: rubles(80),
     price: rubles(130),
     stage: 'shop',
+    baseDemand: 9,
+    elasticity: 1.3,
   },
   {
     sku: 'cheese',
@@ -86,6 +104,8 @@ export const CATALOG: readonly ProductSpec[] = [
     unitCost: rubles(150),
     price: rubles(230),
     stage: 'shop',
+    baseDemand: 6,
+    elasticity: 1.4,
   },
   {
     sku: 'juice',
@@ -94,6 +114,8 @@ export const CATALOG: readonly ProductSpec[] = [
     unitCost: rubles(85),
     price: rubles(140),
     stage: 'shop',
+    baseDemand: 7,
+    elasticity: 1.6,
   },
   {
     sku: 'pasta',
@@ -102,6 +124,8 @@ export const CATALOG: readonly ProductSpec[] = [
     unitCost: rubles(55),
     price: rubles(90),
     stage: 'shop',
+    baseDemand: 8,
+    elasticity: 1.0,
   },
   {
     sku: 'chocolate',
@@ -110,6 +134,8 @@ export const CATALOG: readonly ProductSpec[] = [
     unitCost: rubles(75),
     price: rubles(125),
     stage: 'shop',
+    baseDemand: 8,
+    elasticity: 1.9,
   },
   {
     sku: 'tea',
@@ -118,10 +144,50 @@ export const CATALOG: readonly ProductSpec[] = [
     unitCost: rubles(110),
     price: rubles(180),
     stage: 'shop',
+    baseDemand: 5,
+    elasticity: 1.2,
   },
 ];
 
-/** Starting conditions of a new game. Tuned further when simulation and stages land. */
+/**
+ * Economics of a store by its level. Rent is paid every morning; without a cashier the owner
+ * serves customers alone, so only `serviceCapacity` customers a day get served — the rest leave.
+ */
+export interface StoreLevelSpec {
+  label: string;
+  rent: number;
+  storage: number;
+  serviceCapacity: number;
+}
+
+export const STORE_LEVELS: Record<'stall' | 'shop', StoreLevelSpec> = {
+  stall: { label: 'Ларёк', rent: rubles(500), storage: 200, serviceCapacity: 45 },
+  shop: { label: 'Магазин', rent: rubles(1_500), storage: 800, serviceCapacity: 90 },
+};
+
+/** A hired cashier serves customers alongside the owner. */
+export const CASHIER = { salary: rubles(1_200), extraCapacity: 120 } as const;
+
+export type StoreLevel = keyof typeof STORE_LEVELS;
+
+/** Daily costs and service capacity of a store; the single place these rules live. */
+export function storeEconomics(level: StoreLevel, hasCashier: boolean) {
+  const spec = STORE_LEVELS[level];
+  const salary = hasCashier ? CASHIER.salary : 0;
+  return {
+    levelLabel: spec.label,
+    rent: spec.rent,
+    salary,
+    dailyCosts: spec.rent + salary,
+    serviceCapacity: spec.serviceCapacity + (hasCashier ? CASHIER.extraCapacity : 0),
+  };
+}
+
+/** Day 1 is a Monday; weekends are busier. */
+export const WEEKDAY_FACTORS = [1, 0.95, 1, 1.05, 1.2, 1.35, 1.15] as const;
+export const WEEKDAY_LABELS = ['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс'] as const;
+
+/** Starting conditions of a new game. Tuned further when stages land. */
 export const START = {
   capital: rubles(20_000),
   storeName: 'Ларёк у остановки',

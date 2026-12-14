@@ -1,8 +1,7 @@
-import { Bot, ChartLine, Sprout } from 'lucide-react';
+import { ChartLine, Sprout } from 'lucide-react';
 import { Empty } from '../components/ui.tsx';
 
 const TEXT = {
-  automation: { icon: Bot, title: 'Автоматизация', body: 'Правила автозаказа при низком остатке.' },
   analytics: {
     icon: ChartLine,
     title: 'Аналитика и адаптация',
@@ -12,7 +11,7 @@ const TEXT = {
 } as const;
 
 /** Screens of later milestones. */
-export function PlaceholderScreen({ route }: { route: 'automation' | 'analytics' | 'growth' }) {
+export function PlaceholderScreen({ route }: { route: 'analytics' | 'growth' }) {
   const t = TEXT[route];
   return (
     <div className="card">

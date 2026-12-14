@@ -2,8 +2,9 @@
  * Shapes of API responses, shared by the server and the web client.
  * All money fields are integer kopecks.
  */
-import type { Stage } from './config.ts';
+import type { Stage, StoreLevel } from './config.ts';
 import type { ReconciliationScope } from './ledger.ts';
+import type { StoreDaySummary } from './simulation.ts';
 import type { PeriodReport } from './reports.ts';
 import type { ExpenseKind, OperationSource, OperationType } from './types.ts';
 
@@ -14,6 +15,15 @@ export interface StoreView {
   cash: number;
   capacity: number;
   unitsOnHand: number;
+  level: StoreLevel;
+  levelLabel: string;
+  hasCashier: boolean;
+  rent: number;
+  salary: number;
+  /** Rent + salary charged every morning. */
+  dailyCosts: number;
+  /** Customers that can be served per day. */
+  serviceCapacity: number;
 }
 
 export interface ProductView {
@@ -122,4 +132,43 @@ export interface ReconciliationResponse {
 
 export interface ApiErrorBody {
   error: { code: string; message: string; details?: Record<string, unknown> };
+}
+
+export interface DayStoreReport extends StoreDaySummary {
+  storeName: string;
+  automation: (StoreDaySummary['automation'][number] & { productName: string })[];
+}
+
+/** Result of one simulated day; also stored in the day log. */
+export interface DayReport {
+  day: number;
+  operations: number;
+  stores: DayStoreReport[];
+}
+
+export interface RunDaysResponse {
+  /** Reports of the days actually simulated, oldest first. */
+  reports: DayReport[];
+  /** Why the run stopped early (e.g. a store could not pay rent); null if all days ran. */
+  stoppedBy: ApiErrorBody['error'] | null;
+  game: GameView;
+}
+
+export interface RuleView {
+  id: number;
+  storeId: number;
+  storeName: string;
+  productId: number;
+  productName: string;
+  productIcon: string;
+  threshold: number;
+  orderQty: number;
+  maxCashPct: number | null;
+  enabled: boolean;
+  createdDay: number;
+  /** Current stock of the product in the store. */
+  currentQty: number;
+  stats: { triggers: number; unitsOrdered: number; rejected: number; lastDay: number | null };
+  /** Latest operations the rule produced (orders and refusals), newest first. */
+  recent: OperationView[];
 }

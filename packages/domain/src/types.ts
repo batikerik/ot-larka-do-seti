@@ -99,9 +99,9 @@ export interface ItemQty {
 
 export type Command =
   | { type: 'capital'; storeId: StoreId; amount: Kopecks }
-  | { type: 'purchase'; storeId: StoreId; items: ItemQty[]; deliveryFee: Kopecks }
+  | { type: 'purchase'; storeId: StoreId; items: ItemQty[]; deliveryFee: Kopecks; note?: string }
   | { type: 'sale'; storeId: StoreId; items: ItemQty[] }
-  | { type: 'sale_missed'; storeId: StoreId; productId: ProductId; qty: number }
+  | { type: 'sale_missed'; storeId: StoreId; productId: ProductId; qty: number; note?: string }
   | { type: 'expense'; storeId: StoreId; kind: ExpenseKind; amount: Kopecks; note?: string }
   | { type: 'withdrawal'; storeId: StoreId; amount: Kopecks }
   | { type: 'deposit'; storeId: StoreId; amount: Kopecks }
@@ -109,3 +109,15 @@ export type Command =
   | { type: 'upgrade'; storeId: StoreId; cost: Kopecks; note: string }
   | { type: 'order_rejected'; storeId: StoreId; items: ItemQty[]; reason: string }
   | { type: 'price_change'; storeId: StoreId; productId: ProductId; price: Kopecks };
+
+/** A player's automation rule: "if stock of X in store Y < threshold, order Z units". */
+export interface AutomationRule {
+  id: number;
+  storeId: StoreId;
+  productId: ProductId;
+  threshold: number;
+  orderQty: number;
+  /** Optional cap: never spend more than this percentage of the store's cash on one order. */
+  maxCashPct: number | null;
+  enabled: boolean;
+}

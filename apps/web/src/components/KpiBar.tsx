@@ -2,6 +2,7 @@ import type { GameView } from '@game/domain';
 import { CalendarDays, Store, Wallet } from 'lucide-react';
 import { formatMoney } from '../lib/format.ts';
 import { useReport } from '../lib/queries.ts';
+import { DayControls } from './DayControls.tsx';
 import { cx } from './ui.tsx';
 
 /**
@@ -38,6 +39,9 @@ export function KpiBar({ game, storeId }: { game: GameView; storeId: number }) {
           tone={pnl && pnl.profit < 0 ? 'loss' : 'gain'}
           title="Выручка − себестоимость проданного − аренда, зарплата и доставка за сегодня"
         />
+        <div className="flex basis-full items-stretch sm:ml-auto sm:basis-auto">
+          <DayControls game={game} />
+        </div>
       </div>
     </header>
   );

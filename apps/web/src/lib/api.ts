@@ -24,6 +24,7 @@ export async function api<T>(path: string, init?: { method?: string; body?: unkn
   } catch {
     throw new ApiError(0, 'network', 'Нет связи с сервером. Проверьте, что запущен `npm run dev`.');
   }
+  if (res.status === 204) return undefined as T;
   if (res.ok) return (await res.json()) as T;
   let body: Partial<ApiErrorBody> = {};
   try {

@@ -40,7 +40,7 @@ export function applyCommand(state: GameState, cmd: Command, ctx: CommandContext
       break;
     }
     case 'purchase':
-      purchase(tx, cmd.storeId, cmd.items, cmd.deliveryFee);
+      purchase(tx, cmd.storeId, cmd.items, cmd.deliveryFee, cmd.note);
       break;
     case 'sale':
       sale(tx, cmd.storeId, cmd.items);
@@ -52,7 +52,7 @@ export function applyCommand(state: GameState, cmd: Command, ctx: CommandContext
       tx.emit({
         storeId: cmd.storeId,
         type: 'sale_missed',
-        note: `Покупатель не нашёл «${tx.productName(cmd.productId)}»`,
+        note: cmd.note ?? `Покупатель не нашёл «${tx.productName(cmd.productId)}»`,
         lines: [line(cmd.productId, cmd.qty, 0, item.price, 0)],
       });
       break;
@@ -157,7 +157,7 @@ const EXPENSE_NOTES = {
   delivery: 'Доставка',
 } as const;
 
-function purchase(tx: Tx, storeId: StoreId, items: ItemQty[], deliveryFee: Kopecks) {
+function purchase(tx: Tx, storeId: StoreId, items: ItemQty[], deliveryFee: Kopecks, note?: string) {
   requireItems(items);
   if (deliveryFee !== 0) requirePositiveMoney(deliveryFee, 'Стоимость доставки');
   const store = tx.store(storeId);
@@ -222,7 +222,7 @@ function purchase(tx: Tx, storeId: StoreId, items: ItemQty[], deliveryFee: Kopec
     storeId,
     type: 'purchase',
     cashDelta: -goodsTotal,
-    note: `Поставка: ${units} шт.`,
+    note: note ?? `Поставка: ${units} шт.`,
     lines,
   });
   if (deliveryFee > 0) {

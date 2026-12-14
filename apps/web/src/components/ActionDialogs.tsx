@@ -9,7 +9,8 @@ import { Modal } from './Modal.tsx';
 import { ProductIcon } from './ProductIcon.tsx';
 import { Button, cx } from './ui.tsx';
 
-export type ActionKind = 'purchase' | 'sale' | 'money';
+/** `deposit` opens the owner-money dialog on the deposit tab (e.g. to cover tomorrow's rent). */
+export type ActionKind = 'purchase' | 'sale' | 'money' | 'deposit';
 
 /**
  * Player actions. Each dialog previews the result (money and stock after) before sending; the
@@ -22,6 +23,7 @@ export function ActionDialog({
   storeId,
   stock,
   initialProductId,
+  initialAmount,
 }: {
   kind: ActionKind | null;
   onClose: () => void;
@@ -29,6 +31,8 @@ export function ActionDialog({
   storeId: number;
   stock: StockRow[];
   initialProductId?: number;
+  /** Prefilled amount for the owner-money dialog, kopecks. */
+  initialAmount?: number;
 }) {
   const title =
     kind === 'purchase'
@@ -55,7 +59,15 @@ export function ActionDialog({
           onDone={onClose}
         />
       )}
-      {kind === 'money' && <MoneyForm game={game} storeId={storeId} onDone={onClose} />}
+      {(kind === 'money' || kind === 'deposit') && (
+        <MoneyForm
+          game={game}
+          storeId={storeId}
+          initialMode={kind === 'deposit' ? 'deposit' : 'withdrawal'}
+          initialAmount={initialAmount}
+          onDone={onClose}
+        />
+      )}
     </Modal>
   );
 }
@@ -249,15 +261,19 @@ function SaleForm({
 function MoneyForm({
   game,
   storeId,
+  initialMode,
+  initialAmount,
   onDone,
 }: {
   game: GameView;
   storeId: number;
+  initialMode: 'withdrawal' | 'deposit';
+  initialAmount?: number;
   onDone: () => void;
 }) {
   const store = game.stores.find((s) => s.id === storeId)!;
-  const [mode, setMode] = useState<'withdrawal' | 'deposit'>('withdrawal');
-  const [input, setInput] = useState('');
+  const [mode, setMode] = useState(initialMode);
+  const [input, setInput] = useState(initialAmount ? kopecksToInput(initialAmount) : '');
   const command = useCommand();
   const toast = useToast();
   const inputId = useId();
