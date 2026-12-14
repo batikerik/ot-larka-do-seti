@@ -1,13 +1,14 @@
 import type { GameView } from '@game/domain';
-import { HandCoins, PackagePlus, ShoppingBasket } from 'lucide-react';
+import { ArrowRightLeft, HandCoins, PackagePlus, ShoppingBasket } from 'lucide-react';
 import { useState } from 'react';
 import { ActionDialog, type ActionKind } from '../components/ActionDialogs.tsx';
+import { ChainMap } from '../components/ChainMap.tsx';
 import { Feed } from '../components/Feed.tsx';
 import { Button, ErrorBox, SectionTitle, Spinner } from '../components/ui.tsx';
 import { ApiError } from '../lib/api.ts';
 import { formatMoney } from '../lib/format.ts';
-import { useCommand, useFeed, useStock } from '../lib/queries.ts';
-import { useStoreId } from '../lib/store-context.tsx';
+import { useCommand, useFeed, useProgress, useStock } from '../lib/queries.ts';
+import { useSetStore, useStoreId } from '../lib/store-context.tsx';
 import { useToast } from '../lib/toast.ts';
 import { Scene } from '../scene/Scene.tsx';
 import { useCustomers, type Customer } from '../scene/useCustomers.ts';
@@ -21,6 +22,8 @@ export function ShopScreen({ game }: { game: GameView }) {
   const command = useCommand();
   const toast = useToast();
   const store = game.stores.find((s) => s.id === storeId);
+  const progress = useProgress();
+  const setStore = useSetStore();
 
   const serve = (c: Customer) => {
     const item = stock.data?.find((s) => s.productId === c.productId);
@@ -45,6 +48,9 @@ export function ShopScreen({ game }: { game: GameView }) {
   return (
     <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_22rem] xl:gap-6">
       <div className="flex min-w-0 flex-col gap-4">
+        {game.stage === 'chain' && progress.data && progress.data.network.length > 1 && (
+          <ChainMap rows={progress.data.network} onPick={setStore} activeId={storeId} />
+        )}
         {stock.isPending ? (
           <Spinner />
         ) : stock.isError ? (
@@ -82,6 +88,16 @@ export function ShopScreen({ game }: { game: GameView }) {
             <Button variant="plum" icon={HandCoins} onClick={() => setDialog('money')}>
               Деньги владельца
             </Button>
+            {game.stores.length > 1 && (
+              <Button
+                variant="secondary"
+                icon={ArrowRightLeft}
+                onClick={() => setDialog('transfer')}
+                className="sm:col-span-3"
+              >
+                Переместить товар или деньги в другую точку
+              </Button>
+            )}
           </div>
           <p className="mt-3 text-xs text-muted">
             Покупатели на сцене просят товар — нажмите на покупателя, чтобы продать. Если товара

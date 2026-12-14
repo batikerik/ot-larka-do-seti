@@ -1,4 +1,4 @@
-import { ChartLine, Sprout } from 'lucide-react';
+import { ChartLine } from 'lucide-react';
 import { Empty } from '../components/ui.tsx';
 
 const TEXT = {
@@ -7,11 +7,10 @@ const TEXT = {
     title: 'Аналитика и адаптация',
     body: 'Отчёт за период, графики и прогноз спроса.',
   },
-  growth: { icon: Sprout, title: 'Развитие', body: 'Путь от ларька к магазину и сети.' },
 } as const;
 
 /** Screens of later milestones. */
-export function PlaceholderScreen({ route }: { route: 'analytics' | 'growth' }) {
+export function PlaceholderScreen({ route }: { route: 'analytics' }) {
   const t = TEXT[route];
   return (
     <div className="card">

@@ -18,15 +18,19 @@ export interface AutomationOutcome {
 
 /**
  * Evaluates enabled rules in id order against the current state. A triggered rule orders
- * `orderQty`, or as many units as cash (within the rule's % limit) and storage allow. If not
- * even one unit is possible, it records an `order_rejected` operation with the reason —
+ * `orderQty`, or as many units as cash (within the rule's % limit) and storage allow, but not
+ * less than a quarter of `orderQty`. Otherwise it records an `order_rejected` operation with the reason —
  * stock and cash stay untouched, but the player sees why nothing arrived.
+ * Money reserved for tomorrow morning's costs is never spent, so automation cannot leave a
+ * store unable to open.
  */
 export function runAutomation(
   state: GameState,
   rules: AutomationRule[],
   day: number,
   deliveryFee: Kopecks,
+  /** Money each store keeps for tomorrow morning's rent and salary; automation never spends it. */
+  reserves: Record<number, Kopecks> = {},
 ): { state: GameState; operations: OperationDraft[]; outcomes: AutomationOutcome[] } {
   const operations: OperationDraft[] = [];
   const outcomes: AutomationOutcome[] = [];
@@ -41,19 +45,30 @@ export function runAutomation(
 
     const ctx = { day, source: 'automation' as const, ruleId: rule.id };
     const free = store.capacity - unitsOnHand(store);
+    const reserve = reserves[rule.storeId] ?? 0;
+    const spendable = Math.max(0, store.cash - reserve);
     const budget =
-      rule.maxCashPct === null ? store.cash : Math.floor((store.cash * rule.maxCashPct) / 100);
+      rule.maxCashPct === null
+        ? spendable
+        : Math.min(spendable, Math.floor((store.cash * rule.maxCashPct) / 100));
+    const limitedByReserve = budget === spendable && reserve > 0;
     const byCash = maxAffordableQty(budget, product.unitCost, deliveryFee, Number.MAX_SAFE_INTEGER);
     const qty = Math.min(rule.orderQty, byCash, Math.max(0, free));
     const trigger = `остаток ${item.qty} < порога ${rule.threshold}`;
-    const budgetText =
-      rule.maxCashPct === null
+    const budgetText = limitedByReserve
+      ? store.cash <= reserve
+        ? `в кассе ${formatMoney(store.cash)}, а на завтрашние аренду и зарплату нужно ${formatMoney(reserve)} — автозаказ их не тратит`
+        : `в кассе ${formatMoney(store.cash)}, из них ${formatMoney(reserve)} отложено на завтрашние аренду и зарплату`
+      : rule.maxCashPct === null
         ? `в кассе ${formatMoney(store.cash)}`
         : `лимит правила ${rule.maxCashPct}% кассы = ${formatMoney(budget)}`;
 
+    // A tiny order is not worth its delivery fee: below a quarter of the planned quantity the
+    // rule waits for money instead of buying a few units at a loss.
+    const minQty = Math.ceil(rule.orderQty / 4);
     let note: string;
     let status: AutomationStatus;
-    if (qty >= 1) {
+    if (qty >= minQty) {
       status = qty < rule.orderQty ? 'partial' : 'ordered';
       const limit = free < byCash ? `на складе свободно ${free} шт.` : budgetText;
       note =
@@ -76,9 +91,13 @@ export function runAutomation(
     } else {
       status = 'rejected';
       const why =
-        free <= 0
-          ? 'склад заполнен'
-          : `не хватает денег: 1 шт. с доставкой стоит ${formatMoney(product.unitCost + deliveryFee)}, ${budgetText}`;
+        free < minQty
+          ? free <= 0
+            ? 'склад заполнен'
+            : `на складе свободно только ${free} шт.`
+          : qty >= 1
+            ? `хватает только на ${qty} шт. — меньше четверти заказа, доставка (${formatMoney(deliveryFee)}) съела бы прибыль; ${budgetText}`
+            : `не хватает денег: 1 шт. с доставкой стоит ${formatMoney(product.unitCost + deliveryFee)}, ${budgetText}`;
       note = `Автозаказ «${product.name}» не выполнен: ${trigger}, но ${why}`;
       const result = applyCommand(
         state,

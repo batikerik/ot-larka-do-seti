@@ -158,15 +158,17 @@ export interface StoreLevelSpec {
   rent: number;
   storage: number;
   serviceCapacity: number;
+  /** A bigger store draws more people: multiplies every product's demand. */
+  traffic: number;
 }
 
 export const STORE_LEVELS: Record<'stall' | 'shop', StoreLevelSpec> = {
-  stall: { label: 'Ларёк', rent: rubles(500), storage: 200, serviceCapacity: 45 },
-  shop: { label: 'Магазин', rent: rubles(1_500), storage: 800, serviceCapacity: 90 },
+  stall: { label: 'Ларёк', rent: rubles(500), storage: 200, serviceCapacity: 45, traffic: 1 },
+  shop: { label: 'Магазин', rent: rubles(1_200), storage: 800, serviceCapacity: 90, traffic: 1.7 },
 };
 
 /** A hired cashier serves customers alongside the owner. */
-export const CASHIER = { salary: rubles(1_200), extraCapacity: 120 } as const;
+export const CASHIER = { salary: rubles(900), extraCapacity: 120 } as const;
 
 export type StoreLevel = keyof typeof STORE_LEVELS;
 
@@ -180,6 +182,7 @@ export function storeEconomics(level: StoreLevel, hasCashier: boolean) {
     salary,
     dailyCosts: spec.rent + salary,
     serviceCapacity: spec.serviceCapacity + (hasCashier ? CASHIER.extraCapacity : 0),
+    traffic: spec.traffic,
   };
 }
 
@@ -191,6 +194,8 @@ export const WEEKDAY_LABELS = ['пн', 'вт', 'ср', 'чт', 'пт', 'сб', '
 export const START = {
   capital: rubles(20_000),
   storeName: 'Ларёк у остановки',
+  /** The same place after the upgrade. */
+  shopName: 'Магазин у остановки',
   capacity: 200,
   deliveryFee: rubles(300),
 } as const;

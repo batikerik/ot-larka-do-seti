@@ -2,6 +2,7 @@ import type { GameView } from '@game/domain';
 import { CalendarDays, Store, Wallet } from 'lucide-react';
 import { formatMoney } from '../lib/format.ts';
 import { useReport } from '../lib/queries.ts';
+import { useSetStore } from '../lib/store-context.tsx';
 import { DayControls } from './DayControls.tsx';
 import { cx } from './ui.tsx';
 
@@ -13,6 +14,7 @@ export function KpiBar({ game, storeId }: { game: GameView; storeId: number }) {
   const store = game.stores.find((s) => s.id === storeId) ?? game.stores[0];
   const today = useReport({ storeId, dayFrom: game.day, dayTo: game.day });
   const pnl = today.data?.pnl;
+  const setStore = useSetStore();
 
   return (
     <header className="z-20 border-b border-line bg-paper/90 backdrop-blur lg:sticky lg:top-0">
@@ -22,10 +24,26 @@ export function KpiBar({ game, storeId }: { game: GameView; storeId: number }) {
             <Store className="size-5" aria-hidden />
           </span>
           <div className="min-w-0">
-            <p className="truncate text-sm font-bold">{store?.name}</p>
+            {game.stores.length > 1 ? (
+              <select
+                value={store?.id}
+                onChange={(e) => setStore(Number(e.target.value))}
+                aria-label="Точка сети"
+                className="max-w-[14rem] truncate rounded-lg bg-transparent pr-1 text-sm font-bold ring-1 ring-line"
+              >
+                {game.stores.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <p className="truncate text-sm font-bold">{store?.name}</p>
+            )}
             <p className="flex items-center gap-1 text-xs text-muted">
               <CalendarDays className="size-3.5" aria-hidden />
               День {game.day} · {game.stageLabel}
+              {store && game.stage === 'chain' && ` · ${store.levelLabel.toLowerCase()}`}
             </p>
           </div>
         </div>

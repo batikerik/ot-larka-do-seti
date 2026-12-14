@@ -1,5 +1,13 @@
 import type { GameView, StockRow } from '@game/domain';
-import { HandCoins, Minus, PackagePlus, PiggyBank, Plus, ShoppingBasket } from 'lucide-react';
+import {
+  ArrowRightLeft,
+  HandCoins,
+  Minus,
+  PackagePlus,
+  PiggyBank,
+  Plus,
+  ShoppingBasket,
+} from 'lucide-react';
 import { useId, useState, type ReactNode } from 'react';
 import { ApiError } from '../lib/api.ts';
 import { formatMoney, kopecksToInput, parseRubles } from '../lib/format.ts';
@@ -10,7 +18,7 @@ import { ProductIcon } from './ProductIcon.tsx';
 import { Button, cx } from './ui.tsx';
 
 /** `deposit` opens the owner-money dialog on the deposit tab (e.g. to cover tomorrow's rent). */
-export type ActionKind = 'purchase' | 'sale' | 'money' | 'deposit';
+export type ActionKind = 'purchase' | 'sale' | 'money' | 'deposit' | 'transfer';
 
 /**
  * Player actions. Each dialog previews the result (money and stock after) before sending; the
@@ -34,12 +42,14 @@ export function ActionDialog({
   /** Prefilled amount for the owner-money dialog, kopecks. */
   initialAmount?: number;
 }) {
-  const title =
-    kind === 'purchase'
-      ? 'Заказать у поставщика'
-      : kind === 'sale'
-        ? 'Продать товар'
-        : 'Деньги владельца';
+  const titles: Record<ActionKind, string> = {
+    purchase: 'Заказать у поставщика',
+    sale: 'Продать товар',
+    money: 'Деньги владельца',
+    deposit: 'Деньги владельца',
+    transfer: 'Переместить в другую точку',
+  };
+  const title = kind ? titles[kind] : '';
   return (
     <Modal open={kind !== null} onClose={onClose} title={title}>
       {kind === 'purchase' && (
@@ -58,6 +68,9 @@ export function ActionDialog({
           initialProductId={initialProductId}
           onDone={onClose}
         />
+      )}
+      {kind === 'transfer' && (
+        <TransferForm game={game} storeId={storeId} stock={stock} onDone={onClose} />
       )}
       {(kind === 'money' || kind === 'deposit') && (
         <MoneyForm
@@ -179,6 +192,207 @@ function PurchaseForm({
         className="w-full"
       >
         Заказать за {formatMoney(total)}
+      </Button>
+    </form>
+  );
+}
+
+/**
+ * Goods or money from this store to another one of the chain. Goods keep their purchase cost,
+ * money is not revenue: transfers never change the chain's profit.
+ */
+function TransferForm({
+  game,
+  storeId,
+  stock,
+  onDone,
+}: {
+  game: GameView;
+  storeId: number;
+  stock: StockRow[];
+  onDone: () => void;
+}) {
+  const from = game.stores.find((s) => s.id === storeId)!;
+  const others = game.stores.filter((s) => s.id !== storeId);
+  const [toId, setToId] = useState(others[0]?.id ?? 0);
+  const [mode, setMode] = useState<'goods' | 'cash'>('goods');
+  const firstInStock = stock.find((s) => s.qty > 0)?.productId ?? stock[0]?.productId ?? 0;
+  const [productId, setProductId] = useState(firstInStock);
+  const [qty, setQty] = useState(1);
+  const [cashInput, setCashInput] = useState('');
+  const command = useCommand();
+  const toast = useToast();
+  const toSelect = useId();
+  const cashId = useId();
+  const to = game.stores.find((s) => s.id === toId);
+  const item = stock.find((s) => s.productId === productId);
+  const cash = parseRubles(cashInput);
+  const toFree = to ? to.capacity - to.unitsOnHand : 0;
+
+  if (!to) return <p className="text-sm">В сети пока одна точка.</p>;
+
+  return (
+    <form
+      className="flex flex-col gap-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const body =
+          mode === 'goods'
+            ? { items: [{ productId, qty }] }
+            : cash !== null
+              ? { items: [], cash }
+              : null;
+        if (!body) return;
+        command.mutate(
+          { type: 'transfer', fromStoreId: storeId, toStoreId: toId, ...body },
+          {
+            onSuccess: () => {
+              toast({
+                message:
+                  mode === 'goods'
+                    ? `«${item?.name}» × ${qty} перемещено в «${to.name}»`
+                    : `${formatMoney(cash ?? 0)} перемещено в кассу «${to.name}»`,
+              });
+              onDone();
+            },
+          },
+        );
+      }}
+    >
+      <label htmlFor={toSelect} className="text-sm font-bold">
+        Куда
+        <select
+          id={toSelect}
+          value={toId}
+          onChange={(e) => {
+            setToId(Number(e.target.value));
+            command.reset();
+          }}
+          className="mt-1 w-full rounded-xl bg-paper px-3 py-2.5 font-semibold ring-1 ring-line"
+        >
+          {others.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.name} — касса {formatMoney(s.cash)}, склад {s.unitsOnHand}/{s.capacity}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div
+        role="radiogroup"
+        aria-label="Что перемещаем"
+        className="grid grid-cols-2 gap-1 rounded-xl bg-paper-2 p-1"
+      >
+        {(
+          [
+            ['goods', 'Товар'],
+            ['cash', 'Деньги'],
+          ] as const
+        ).map(([m, label]) => (
+          <button
+            key={m}
+            type="button"
+            role="radio"
+            aria-checked={mode === m}
+            onClick={() => {
+              setMode(m);
+              command.reset();
+            }}
+            className={cx(
+              'rounded-lg py-2 text-sm font-bold',
+              mode === m ? 'bg-card shadow' : 'text-muted',
+            )}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {mode === 'goods' ? (
+        <>
+          <ProductPicker
+            stock={stock}
+            value={productId}
+            onChange={(id) => {
+              setProductId(id);
+              setQty(1);
+              command.reset();
+            }}
+            detail={(s) => `в наличии ${s.qty}`}
+          />
+          <QtyField
+            value={qty}
+            onChange={(q) => {
+              setQty(q);
+              command.reset();
+            }}
+            max={Math.max(1, Math.min(item?.qty ?? 1, toFree))}
+            quick={[5, 10, 20]}
+          />
+          <Summary
+            rows={[
+              [
+                `Остаток в «${from.name}»`,
+                `${item?.qty ?? 0} → ${(item?.qty ?? 0) - qty} шт.`,
+                false,
+                (item?.qty ?? 0) < qty,
+              ],
+              [
+                `Свободно на складе «${to.name}»`,
+                `${toFree} → ${toFree - qty} шт.`,
+                false,
+                toFree < qty,
+              ],
+              [
+                'Себестоимость едет вместе с товаром',
+                item?.avgCost ? `${formatMoney(item.avgCost)} / шт.` : '—',
+              ],
+            ]}
+          />
+        </>
+      ) : (
+        <>
+          <label htmlFor={cashId} className="text-sm font-bold">
+            Сумма, ₽
+            <input
+              id={cashId}
+              inputMode="decimal"
+              autoComplete="off"
+              value={cashInput}
+              onChange={(e) => {
+                setCashInput(e.target.value);
+                command.reset();
+              }}
+              className="num mt-1 w-full rounded-xl bg-paper px-4 py-3 text-xl font-bold ring-1 ring-line focus:ring-2 focus:ring-mustard focus:outline-none"
+            />
+          </label>
+          <Summary
+            rows={[
+              [
+                `Касса «${from.name}»`,
+                `${formatMoney(from.cash)} → ${formatMoney(from.cash - (cash ?? 0))}`,
+                false,
+                from.cash < (cash ?? 0),
+              ],
+              [
+                `Касса «${to.name}»`,
+                `${formatMoney(to.cash)} → ${formatMoney(to.cash + (cash ?? 0))}`,
+              ],
+            ]}
+          />
+          <p className="text-xs text-muted">
+            Перемещение — не выручка и не расход: прибыль сети не меняется, меняется только то, в
+            какой кассе лежат деньги.
+          </p>
+        </>
+      )}
+      {command.error && <FormError message={command.error.message} />}
+      <Button
+        type="submit"
+        variant="primary"
+        icon={ArrowRightLeft}
+        loading={command.isPending}
+        disabled={mode === 'cash' && cash === null}
+      >
+        Переместить
       </Button>
     </form>
   );

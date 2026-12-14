@@ -3,6 +3,7 @@ import type { Db } from '../db/database.ts';
 
 interface StoreRow {
   id: number;
+  name: string;
   cash: number;
   capacity: number;
 }
@@ -26,8 +27,8 @@ export function loadState(db: Db): GameState {
     products[p.id] = { id: p.id, name: p.name, unitCost: p.unit_cost };
   }
   const stores: Record<number, StoreState> = {};
-  for (const s of db.prepare('SELECT id, cash, capacity FROM stores').all() as StoreRow[]) {
-    stores[s.id] = { id: s.id, cash: s.cash, capacity: s.capacity, stock: {} };
+  for (const s of db.prepare('SELECT id, name, cash, capacity FROM stores').all() as StoreRow[]) {
+    stores[s.id] = { id: s.id, name: s.name, cash: s.cash, capacity: s.capacity, stock: {} };
   }
   const stock = db
     .prepare('SELECT store_id, product_id, qty, value, price FROM store_products')

@@ -5,7 +5,8 @@ export type DomainErrorCode =
   | 'insufficient_stock'
   | 'insufficient_cash'
   | 'insufficient_owner_funds'
-  | 'capacity_exceeded';
+  | 'capacity_exceeded'
+  | 'stage_locked';
 
 /**
  * A rule of the game was violated. `message` is shown to the player as is (Russian);

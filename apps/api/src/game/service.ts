@@ -1,6 +1,10 @@
 import {
   applyCommand,
   DomainError,
+  formatMoney,
+  NEW_STORE,
+  stageAtLeast,
+  type OpenStoreInput,
   storeEconomics,
   simulateDay,
   CATALOG,
@@ -21,6 +25,7 @@ import {
 import { resetDatabase, type Db } from '../db/database.ts';
 import { getOperationsByIds } from './queries.ts';
 import { buildDayParams, toDayReport } from './days.ts';
+import { buildProgress } from './progress.ts';
 import { commitResult, loadState } from './state.ts';
 
 export const DEFAULT_SEED = 42;
@@ -79,14 +84,140 @@ export class GameService {
         )
         .run(name, day, STORE_LEVELS[level].storage, level).lastInsertRowid,
     );
+    this.addProducts(storeId, stages);
+    return storeId;
+  }
+
+  private addProducts(storeId: number, stages: Stage[]) {
     this.db
       .prepare(
-        `INSERT INTO store_products (store_id, product_id, qty, value, price)
+        `INSERT OR IGNORE INTO store_products (store_id, product_id, qty, value, price)
          SELECT ?, id, 0, 0, base_price FROM products
          WHERE stage IN (${stages.map(() => '?').join(',')})`,
       )
       .run(storeId, ...stages);
-    return storeId;
+  }
+
+  /**
+   * Moves the game to the next stage when every requirement is met. Stall → shop pays the
+   * upgrade from the store's cash (an `upgrade` operation), enlarges the storage and adds the
+   * shop's products. Shop → chain unlocks opening new stores.
+   */
+  advanceStage(): GameView {
+    this.db
+      .transaction(() => {
+        const g = this.gameRow();
+        const { progress } = buildProgress(this.db, g.stage, g.day, this.getGame().stores);
+        const next = progress.next;
+        if (!next)
+          throw new DomainError('stage_locked', 'Вы уже на последнем этапе — торговая сеть.');
+        if (!next.ready) {
+          const missing = next.requirements.filter((r) => !r.met).map((r) => r.label.toLowerCase());
+          throw new DomainError(
+            'stage_locked',
+            `Пока рано: не выполнено — ${missing.join(', ')}. Прогресс — на экране «Развитие».`,
+            {
+              missing: next.requirements
+                .filter((r) => !r.met)
+                .map((r) => r.id)
+                .join(','),
+            },
+          );
+        }
+        if (next.to === 'shop') {
+          const storeId = this.getGame().stores[0]!.id;
+          this.applyAndCommit(
+            {
+              type: 'upgrade',
+              storeId,
+              cost: next.cost,
+              note: 'Расширение: ларёк становится магазином',
+            },
+            { source: 'player' },
+          );
+          this.db
+            .prepare("UPDATE stores SET level = 'shop', capacity = ?, name = ? WHERE id = ?")
+            .run(STORE_LEVELS.shop.storage, START.shopName, storeId);
+          this.addProducts(storeId, ['shop']);
+        }
+        this.db.prepare('UPDATE game SET stage = ? WHERE id = 1').run(next.to);
+      })
+      .immediate();
+    return this.getGame();
+  }
+
+  /** Hires or lets go a cashier: more customers served, a salary every morning. */
+  setCashier(storeId: number, hired: boolean): GameView {
+    const g = this.gameRow();
+    if (!stageAtLeast(g.stage, 'shop')) {
+      throw new DomainError('stage_locked', 'Кассира можно нанять, когда ларёк станет магазином.');
+    }
+    const changed = this.db
+      .prepare('UPDATE stores SET has_cashier = ? WHERE id = ?')
+      .run(hired ? 1 : 0, storeId).changes;
+    if (!changed)
+      throw new DomainError('unknown_store', `Точка #${storeId} не найдена.`, { storeId });
+    return this.getGame();
+  }
+
+  /**
+   * Opens a new store of the chain in one transaction: the funding store pays the fee
+   * (`upgrade`) and hands over start-up cash (`transfer`). Any refusal rolls everything back.
+   */
+  openNewStore(input: OpenStoreInput): CommandResponse {
+    const ids = this.db
+      .transaction(() => {
+        const g = this.gameRow();
+        const { newStore } = buildProgress(this.db, g.stage, g.day, this.getGame().stores);
+        if (newStore.blockedBy) throw new DomainError('stage_locked', newStore.blockedBy);
+        if (input.startCash < NEW_STORE.minStartCash) {
+          throw new DomainError(
+            'invalid_input',
+            `Дайте новой точке хотя бы ${formatMoney(NEW_STORE.minStartCash)} на первые дни аренды.`,
+          );
+        }
+        const funding = this.getGame().stores.find((s) => s.id === input.fundingStoreId);
+        if (!funding) throw new DomainError('unknown_store', 'Точка-источник не найдена.');
+        const total = NEW_STORE.fee + input.startCash;
+        if (funding.cash < total) {
+          throw new DomainError(
+            'insufficient_cash',
+            `В «${funding.name}» не хватает ${formatMoney(total - funding.cash)}: открытие ${formatMoney(NEW_STORE.fee)} + стартовая касса ${formatMoney(input.startCash)}, в кассе ${formatMoney(funding.cash)}.`,
+            { required: total, available: funding.cash, shortfall: total - funding.cash },
+          );
+        }
+        if (this.db.prepare('SELECT 1 FROM stores WHERE name = ?').get(input.name)) {
+          throw new DomainError(
+            'invalid_input',
+            `Точка «${input.name}» уже есть — выберите другое название.`,
+          );
+        }
+        const storeId = this.openStore(input.name, 'shop', g.day, ['stall', 'shop']);
+        return [
+          ...this.applyAndCommit(
+            {
+              type: 'upgrade',
+              storeId: funding.id,
+              cost: NEW_STORE.fee,
+              note: `Открытие точки «${input.name}»`,
+            },
+            { source: 'player' },
+          ),
+          ...this.applyAndCommit(
+            {
+              type: 'transfer',
+              fromStoreId: funding.id,
+              toStoreId: storeId,
+              items: [],
+              cash: input.startCash,
+              note: `Стартовая касса для «${input.name}» из «${funding.name}»`,
+            },
+            { source: 'player' },
+          ),
+        ];
+      })
+      .immediate();
+    return { operations: getOperationsByIds(this.db, ids), game: this.getGame() };
   }
 
   /**

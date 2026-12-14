@@ -19,7 +19,16 @@ export const playerCommandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('sale'), storeId: id, items }),
   z.object({ type: z.literal('withdrawal'), storeId: id, amount: kopecks }),
   z.object({ type: z.literal('deposit'), storeId: id, amount: kopecks }),
-  z.object({ type: z.literal('transfer'), fromStoreId: id, toStoreId: id, items }),
+  z.object({
+    type: z.literal('transfer'),
+    fromStoreId: id,
+    toStoreId: id,
+    items: z
+      .array(z.object({ productId: id, qty }))
+      .max(50)
+      .default([]),
+    cash: kopecks.optional(),
+  }),
   z.object({ type: z.literal('price_change'), storeId: id, productId: id, price: kopecks }),
 ]);
 export type PlayerCommand = z.infer<typeof playerCommandSchema>;
@@ -78,3 +87,13 @@ export const ruleUpdateSchema = z
 export type RuleUpdate = z.infer<typeof ruleUpdateSchema>;
 
 export const runDaysSchema = z.object({ days: z.number().int().min(1).max(365).default(1) });
+
+export const hireSchema = z.object({ hired: z.boolean() });
+
+export const openStoreSchema = z.object({
+  name: z.string().trim().min(2, 'Название — от 2 символов').max(40),
+  /** The store that pays the opening fee and gives the start-up cash. */
+  fundingStoreId: id,
+  startCash: kopecks,
+});
+export type OpenStoreInput = z.infer<typeof openStoreSchema>;

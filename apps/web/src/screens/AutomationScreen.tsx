@@ -1,5 +1,5 @@
 import type { GameView, RuleView, StockRow } from '@game/domain';
-import { Bot, Pencil, Plus, Trash2, WandSparkles, Zap } from 'lucide-react';
+import { Bot, Lock, Pencil, Plus, Trash2, WandSparkles, Zap } from 'lucide-react';
 import { useId, useState } from 'react';
 import { Feed } from '../components/Feed.tsx';
 import { Modal } from '../components/Modal.tsx';
@@ -24,11 +24,28 @@ export function AutomationScreen({ game }: { game: GameView }) {
   const toast = useToast();
   const [editing, setEditing] = useState<Editing | null>(null);
 
+  if (game.stage === 'stall') {
+    return (
+      <section className="card">
+        <Empty icon={Lock} title="Автоматизация откроется в магазине">
+          <p>
+            Пока у вас ларёк, закупки и продажи — вручную. Когда ларёк станет магазином, здесь
+            появятся правила: «если остаток меньше порога — заказать N шт.».
+          </p>
+          <a href="#/growth" className="mt-2 inline-block font-bold text-terra underline">
+            Что нужно для магазина
+          </a>
+        </Empty>
+      </section>
+    );
+  }
   if (rules.isPending || stock.isPending) return <Spinner />;
   if (rules.isError) return <ErrorBox error={rules.error} onRetry={() => void rules.refetch()} />;
   if (stock.isError) return <ErrorBox error={stock.error} onRetry={() => void stock.refetch()} />;
 
-  const covered = new Set(rules.data.filter((r) => r.storeId === storeId).map((r) => r.productId));
+  const storeRules = rules.data.filter((r) => r.storeId === storeId);
+  const storeName = game.stores.find((s) => s.id === storeId)?.name;
+  const covered = new Set(storeRules.map((r) => r.productId));
   const uncovered = stock.data.filter((s) => !covered.has(s.productId));
 
   const quickStart = async () => {
@@ -64,7 +81,12 @@ export function AutomationScreen({ game }: { game: GameView }) {
         </p>
       </section>
 
-      {rules.data.length === 0 ? (
+      {game.stores.length > 1 && (
+        <p className="text-sm text-ink-2">
+          Правила точки <b>«{storeName}»</b>. Другую точку выберите в шапке — у каждой свои правила.
+        </p>
+      )}
+      {storeRules.length === 0 ? (
         <section className="card">
           <Empty icon={Bot} title="Правил пока нет">
             <p>
@@ -85,7 +107,7 @@ export function AutomationScreen({ game }: { game: GameView }) {
       ) : (
         <>
           <ul className="grid gap-3 lg:grid-cols-2">
-            {rules.data.map((rule) => (
+            {storeRules.map((rule) => (
               <RuleCard
                 key={rule.id}
                 rule={rule}

@@ -56,6 +56,7 @@ export function buildDayParams(db: Db, day: number, seed: number, deliveryFee: K
       rent: e.rent,
       salary: e.salary,
       serviceCapacity: e.serviceCapacity,
+      traffic: e.traffic,
     };
   }
   const demand: DayParams['demand'] = {};

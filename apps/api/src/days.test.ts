@@ -7,12 +7,18 @@ import type {
 } from '@game/domain';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { buildApp } from './app.ts';
+import { openDatabase, type Db } from './db/database.ts';
 
 type App = ReturnType<typeof buildApp>;
 let app: App;
+let db: Db;
 beforeEach(() => {
-  app = buildApp({ dbPath: ':memory:' });
+  db = openDatabase(':memory:');
+  app = buildApp({ db });
 });
+
+/** Rules need the shop stage; tests of rules start there directly. */
+const unlockShop = () => db.prepare("UPDATE game SET stage = 'shop' WHERE id = 1").run();
 afterEach(async () => {
   await app.close();
 });
@@ -104,6 +110,19 @@ describe('day simulation over HTTP', () => {
 });
 
 describe('automation rules', () => {
+  beforeEach(unlockShop);
+
+  it('are locked while the business is a stall', async () => {
+    db.prepare("UPDATE game SET stage = 'stall' WHERE id = 1").run();
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/rules',
+      payload: { storeId: 1, productId: 1, threshold: 5, orderQty: 10, maxCashPct: null },
+    });
+    expect(res.statusCode).toBe(422);
+    expect(res.json<ApiErrorBody>().error.message).toContain('когда ларёк станет магазином');
+  });
+
   it('CRUD with validation; unknown rule is 404', async () => {
     const rule = await call<RuleView>(
       'POST',
@@ -177,7 +196,7 @@ describe('automation rules', () => {
     const [outcome] = r.reports[0]!.stores[0]!.automation;
     expect(outcome).toMatchObject({ status: 'rejected', ordered: 0 });
     const ops = await call<OperationsPage>('GET', '/api/operations?types=order_rejected');
-    expect(ops.rows[0]!.note).toContain('лимит правила 10% кассы');
+    expect(ops.rows[0]!.note).toContain('автозаказ их не тратит');
   });
 
   it('a deleted rule keeps its history in the journal', async () => {
@@ -196,6 +215,7 @@ describe('automation rules', () => {
 
 describe('performance', () => {
   it('simulates 30 days with rules for every product quickly and the books still balance', async () => {
+    unlockShop();
     for (let productId = 1; productId <= 6; productId += 1) {
       await call(
         'POST',

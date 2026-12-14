@@ -51,11 +51,17 @@ describe('runAutomation', () => {
   });
 
   it('orders only what the cash allows and says so', () => {
-    // 10 000 kop: (10 000 − 300) / 3 000 = 3 units
-    const r = runAutomation(withCash(10_000), [rule()], 1, 300);
+    // 10 000 kop: (10 000 − 300) / 3 000 = 3 units of 10 (a quarter is 3 — still worth it)
+    const r = runAutomation(withCash(10_000), [rule({ orderQty: 10 })], 1, 300);
     expect(r.outcomes[0]).toMatchObject({ status: 'partial', ordered: 3 });
-    expect(r.outcomes[0]!.note).toContain('заказано 3 из 30 шт. — в кассе 100 ₽');
+    expect(r.outcomes[0]!.note).toContain('заказано 3 из 10 шт. — в кассе 100 ₽');
     expect(r.state.stores[1]!.cash).toBe(10_000 - 9000 - 300);
+  });
+
+  it('waits instead of ordering less than a quarter: the delivery fee would eat the margin', () => {
+    const r = runAutomation(withCash(10_000), [rule({ orderQty: 30 })], 1, 300);
+    expect(r.outcomes[0]).toMatchObject({ status: 'rejected', ordered: 0 });
+    expect(r.operations[0]!.note).toContain('хватает только на 3 шт. — меньше четверти заказа');
   });
 
   it('respects the rule cash limit', () => {
@@ -86,7 +92,7 @@ describe('runAutomation', () => {
       { type: 'capital', storeId: 2, amount: 1_000_000 },
       { type: 'purchase', storeId: 2, items: [{ productId: BREAD, qty: 45 }], deliveryFee: 0 },
     ]).state;
-    const r = runAutomation(almostFull, [rule({ storeId: 2 })], 1, 300);
+    const r = runAutomation(almostFull, [rule({ storeId: 2, orderQty: 20 })], 1, 300);
     expect(r.outcomes[0]).toMatchObject({ status: 'partial', ordered: 5 });
     expect(r.outcomes[0]!.note).toContain('на складе свободно 5 шт.');
     const full = runAutomation(
@@ -110,5 +116,25 @@ describe('runAutomation', () => {
       [1, 'partial'],
       [2, 'rejected'],
     ]);
+  });
+});
+
+describe('rent reserve', () => {
+  it('never spends money kept for tomorrow morning and says so', () => {
+    // 10 000 kop in cash, 6 000 reserved: (4 000 − 300) / 3 000 = 1 unit.
+    const r = runAutomation(withCash(10_000), [rule({ orderQty: 4 })], 1, 300, { 1: 6_000 });
+    expect(r.outcomes[0]).toMatchObject({ status: 'partial', ordered: 1 });
+    expect(r.outcomes[0]!.note).toContain(
+      'в кассе 100 ₽, из них 60 ₽ отложено на завтрашние аренду и зарплату',
+    );
+    expect(r.state.stores[1]!.cash).toBeGreaterThanOrEqual(6_000);
+  });
+
+  it('rejects when everything is reserved', () => {
+    const r = runAutomation(withCash(5_000), [rule()], 1, 300, { 1: 5_000 });
+    expect(r.outcomes[0]).toMatchObject({ status: 'rejected' });
+    expect(r.operations[0]!.note).toContain(
+      'в кассе 50 ₽, а на завтрашние аренду и зарплату нужно 50 ₽ — автозаказ их не тратит',
+    );
   });
 });

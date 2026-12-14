@@ -28,6 +28,8 @@ export interface StoreDayConfig {
   salary: Kopecks;
   /** Customers that can be served in a day. */
   serviceCapacity: number;
+  /** Demand multiplier of the store's level (a shop draws more people than a stall). */
+  traffic?: number;
 }
 
 export interface DayParams {
@@ -77,7 +79,7 @@ export function priceFactor(profile: DemandProfile, price: Kopecks): number {
 
 /** Expected customers for a product in a store on a given day: the true mean of the simulation. */
 export function expectedCustomers(
-  params: Pick<DayParams, 'seed' | 'demand'>,
+  params: Pick<DayParams, 'seed' | 'demand' | 'stores'>,
   storeId: StoreId,
   productId: ProductId,
   price: Kopecks,
@@ -87,6 +89,7 @@ export function expectedCustomers(
   if (!profile) return 0;
   return (
     profile.baseDemand *
+    (params.stores[storeId]?.traffic ?? 1) *
     localTaste(params.seed, storeId, productId) *
     priceFactor(profile, price) *
     weekdayFactor(day)
@@ -230,7 +233,12 @@ export function simulateDay(state: GameState, params: DayParams): DayResult {
   }
 
   // 3. Evening automation.
-  const auto = runAutomation(state, params.rules, params.day, params.deliveryFee);
+  const reserves: Record<StoreId, Kopecks> = {};
+  for (const storeId of storeIds) {
+    const cfg = params.stores[storeId]!;
+    reserves[storeId] = cfg.rent + cfg.salary;
+  }
+  const auto = runAutomation(state, params.rules, params.day, params.deliveryFee, reserves);
   state = auto.state;
   operations.push(...auto.operations);
   for (const outcome of auto.outcomes) summaries.get(outcome.storeId)?.automation.push(outcome);

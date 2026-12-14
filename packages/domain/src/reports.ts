@@ -31,6 +31,8 @@ export interface PeriodReport {
     upgrades: Kopecks;
     withdrawals: Kopecks;
     deposits: Kopecks;
+    /** Money moved between stores of the chain; zero for the chain as a whole. */
+    transfers: Kopecks;
     net: Kopecks;
   };
   /** The owner's personal money: never part of revenue, expenses or profit. */
@@ -55,6 +57,7 @@ export function buildReport(ops: Iterable<ReportEntry>): PeriodReport {
     upgrades: 0,
     withdrawals: 0,
     deposits: 0,
+    transfers: 0,
   };
   const owner = { withdrawn: 0, deposited: 0 };
   const counts = { operations: 0, sales: 0, unitsSold: 0, missedUnits: 0, rejectedOrders: 0 };
@@ -101,6 +104,8 @@ export function buildReport(ops: Iterable<ReportEntry>): PeriodReport {
         counts.rejectedOrders += 1;
         break;
       case 'transfer':
+        cf.transfers += op.cashDelta;
+        break;
       case 'price_change':
         break;
     }
@@ -126,7 +131,8 @@ export function buildReport(ops: Iterable<ReportEntry>): PeriodReport {
         cf.expenses +
         cf.upgrades +
         cf.withdrawals +
-        cf.deposits,
+        cf.deposits +
+        cf.transfers,
     },
     owner: { ...owner, net: owner.withdrawn - owner.deposited },
     counts,

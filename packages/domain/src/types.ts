@@ -20,6 +20,8 @@ export interface StockItem {
 
 export interface StoreState {
   id: StoreId;
+  /** For messages only. */
+  name?: string;
   cash: Kopecks;
   /** Max total units across all products. */
   capacity: number;
@@ -105,7 +107,15 @@ export type Command =
   | { type: 'expense'; storeId: StoreId; kind: ExpenseKind; amount: Kopecks; note?: string }
   | { type: 'withdrawal'; storeId: StoreId; amount: Kopecks }
   | { type: 'deposit'; storeId: StoreId; amount: Kopecks }
-  | { type: 'transfer'; fromStoreId: StoreId; toStoreId: StoreId; items: ItemQty[] }
+  | {
+      type: 'transfer';
+      fromStoreId: StoreId;
+      toStoreId: StoreId;
+      items: ItemQty[];
+      /** Money moved along with (or instead of) goods, kopecks. */
+      cash?: Kopecks;
+      note?: string;
+    }
   | { type: 'upgrade'; storeId: StoreId; cost: Kopecks; note: string }
   | { type: 'order_rejected'; storeId: StoreId; items: ItemQty[]; reason: string }
   | { type: 'price_change'; storeId: StoreId; productId: ProductId; price: Kopecks };

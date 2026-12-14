@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { DayReportDialog } from './components/DayReportDialog.tsx';
 import { KpiBar } from './components/KpiBar.tsx';
 import { Layout } from './components/Layout.tsx';
@@ -7,6 +8,7 @@ import { useGame } from './lib/queries.ts';
 import { useRoute } from './lib/router.ts';
 import { StoreContext } from './lib/store-context.tsx';
 import { AutomationScreen } from './screens/AutomationScreen.tsx';
+import { GrowthScreen } from './screens/GrowthScreen.tsx';
 import { JournalScreen } from './screens/JournalScreen.tsx';
 import { PlaceholderScreen } from './screens/PlaceholderScreen.tsx';
 import { ReconciliationScreen } from './screens/ReconciliationScreen.tsx';
@@ -16,6 +18,7 @@ import { StockScreen } from './screens/StockScreen.tsx';
 export function App() {
   const [route, navigate] = useRoute();
   const game = useGame();
+  const [selected, setSelected] = useState<number | null>(null);
 
   if (game.isPending) return <Spinner label="Открываем ларёк…" />;
   if (game.isError) {
@@ -26,9 +29,11 @@ export function App() {
     );
   }
 
-  const storeId = game.data.stores[0]?.id ?? 1;
+  const storeId = game.data.stores.some((s) => s.id === selected)
+    ? selected!
+    : (game.data.stores[0]?.id ?? 1);
   return (
-    <StoreContext.Provider value={storeId}>
+    <StoreContext.Provider value={{ storeId, setStoreId: setSelected }}>
       <DayRunnerProvider>
         <Layout
           route={route}
@@ -40,7 +45,8 @@ export function App() {
           {route === 'journal' && <JournalScreen game={game.data} />}
           {route === 'reconciliation' && <ReconciliationScreen />}
           {route === 'automation' && <AutomationScreen game={game.data} />}
-          {(route === 'analytics' || route === 'growth') && <PlaceholderScreen route={route} />}
+          {route === 'growth' && <GrowthScreen game={game.data} />}
+          {route === 'analytics' && <PlaceholderScreen route={route} />}
         </Layout>
         <DayReportDialog game={game.data} />
       </DayRunnerProvider>

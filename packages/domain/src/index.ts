@@ -10,3 +10,4 @@ export * from './types.ts';
 export * from './automation.ts';
 export * from './rng.ts';
 export * from './simulation.ts';
+export * from './progression.ts';

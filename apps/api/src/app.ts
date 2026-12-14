@@ -7,6 +7,8 @@ import {
   ruleCreateSchema,
   ruleUpdateSchema,
   runDaysSchema,
+  hireSchema,
+  openStoreSchema,
   type ApiErrorBody,
 } from '@game/domain';
 import Fastify from 'fastify';
@@ -14,6 +16,7 @@ import { z, ZodError } from 'zod';
 import { openDatabase, type Db } from './db/database.ts';
 import { buildPeriodReport, buildReconciliation, listOperations } from './game/queries.ts';
 import { listDayReports } from './game/days.ts';
+import { buildProgress } from './game/progress.ts';
 import { createRule, deleteRule, listRules, updateRule } from './game/rules.ts';
 import { GameService } from './game/service.ts';
 
@@ -22,11 +25,13 @@ const idParams = z.object({ id: z.coerce.number().int().positive() });
 export interface AppOptions {
   /** SQLite file path, or ':memory:' for tests. Defaults to data/game.db. */
   dbPath?: string;
+  /** An already open database (tests that need to prepare state directly). */
+  db?: Db;
 }
 
 export function buildApp(options: AppOptions = {}) {
   const app = Fastify({ logger: false });
-  const db: Db = openDatabase(options.dbPath);
+  const db: Db = options.db ?? openDatabase(options.dbPath);
   const game = new GameService(db);
   game.ensureGame();
 
@@ -107,6 +112,22 @@ export function buildApp(options: AppOptions = {}) {
       .object({ limit: z.coerce.number().int().min(1).max(365).default(30) })
       .parse(req.query);
     return listDayReports(db, limit);
+  });
+
+  app.get('/api/progress', () => {
+    const g = game.getGame();
+    return buildProgress(db, g.stage, g.day, g.stores);
+  });
+
+  app.post('/api/progress/advance', () => game.advanceStage());
+
+  app.post('/api/stores', (req, reply) =>
+    reply.status(201).send(game.openNewStore(openStoreSchema.parse(req.body))),
+  );
+
+  app.put('/api/stores/:id/cashier', (req) => {
+    const { id } = idParams.parse(req.params);
+    return game.setCashier(id, hireSchema.parse(req.body).hired);
   });
 
   const ruleNotFound = (id: number) => ({

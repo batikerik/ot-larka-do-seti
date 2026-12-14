@@ -73,6 +73,7 @@ export function Scene({
     }
   });
 
+  const isShop = store?.level === 'shop';
   const slotMax = Math.max(10, Math.round((store?.capacity ?? 200) / Math.max(stock.length, 1)));
   const waiting = customers;
 
@@ -97,23 +98,23 @@ export function Scene({
       <div className="relative grid gap-4 p-3 pb-6 sm:p-5 md:grid-cols-[minmax(0,1fr)_14rem]">
         {/* The stall */}
         <div className="relative">
+          {isShop ? <ShopFacade /> : <StallAwning />}
           <div
-            className="h-9 rounded-t-2xl sm:h-11"
-            style={{
-              background:
-                'repeating-linear-gradient(90deg, var(--color-terra) 0 32px, var(--color-card) 32px 64px)',
-            }}
-            aria-hidden
-          />
-          <div
-            className="h-3 bg-[radial-gradient(circle_at_16px_0,var(--color-terra)_15px,transparent_16px)] bg-[length:32px_12px] bg-repeat-x"
-            aria-hidden
-          />
-          <div className="mx-2 -mt-1 rounded-b-xl bg-[#8a5a3c] p-2 shadow-inner sm:mx-3 sm:p-3">
+            className={cx(
+              'p-2 shadow-inner sm:p-3',
+              isShop ? 'rounded-b-xl bg-[#3f6b5d]' : 'mx-2 -mt-1 rounded-b-xl bg-[#8a5a3c] sm:mx-3',
+            )}
+          >
             <p className="mb-2 truncate text-center font-display text-sm font-semibold tracking-wide text-mustard-soft sm:text-base">
               {store?.name}
             </p>
-            <ul className="grid grid-cols-3 gap-1.5 sm:grid-cols-6 sm:gap-2" aria-label="Полки">
+            <ul
+              className={cx(
+                'grid gap-1.5 sm:grid-cols-6 sm:gap-2',
+                isShop ? 'grid-cols-4' : 'grid-cols-3',
+              )}
+              aria-label="Полки"
+            >
               {stock.map((item) => (
                 <ShelfSlot
                   key={item.productId}
@@ -169,6 +170,43 @@ export function Scene({
         )}
       </AnimatePresence>
     </section>
+  );
+}
+
+function StallAwning() {
+  return (
+    <>
+      <div
+        className="h-9 rounded-t-2xl sm:h-11"
+        style={{
+          background:
+            'repeating-linear-gradient(90deg, var(--color-terra) 0 32px, var(--color-card) 32px 64px)',
+        }}
+        aria-hidden
+      />
+      <div
+        className="h-3 bg-[radial-gradient(circle_at_16px_0,var(--color-terra)_15px,transparent_16px)] bg-[length:32px_12px] bg-repeat-x"
+        aria-hidden
+      />
+    </>
+  );
+}
+
+/** A shop is a building: brick top, a lit sign and a row of windows. */
+function ShopFacade() {
+  return (
+    <div aria-hidden>
+      <div className="flex h-8 items-end justify-center rounded-t-2xl bg-[#a4553f] bg-[repeating-linear-gradient(0deg,transparent_0_9px,#8f4835_9px_10px)] sm:h-10">
+        <span className="mb-1 rounded-md bg-ink px-3 py-0.5 font-display text-[11px] font-semibold tracking-[0.2em] text-mustard shadow sm:text-xs">
+          МАГАЗИН
+        </span>
+      </div>
+      <div className="grid h-4 grid-cols-6 gap-1 bg-[#a4553f] px-2 pb-1">
+        {Array.from({ length: 6 }, (_, i) => (
+          <span key={i} className="rounded-sm bg-[#f9e3c4]/80" />
+        ))}
+      </div>
+    </div>
   );
 }
 

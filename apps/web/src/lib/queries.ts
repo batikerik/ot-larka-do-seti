@@ -5,6 +5,8 @@ import type {
   PlayerCommand,
   ReconciliationResponse,
   ReportResponse,
+  ProgressResponse,
+  OpenStoreInput,
   RuleCreate,
   RuleUpdate,
   RuleView,
@@ -121,3 +123,28 @@ export function useRuleMutation() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['rules'] }),
   });
 }
+
+export const useProgress = () =>
+  useQuery({ queryKey: ['progress'], queryFn: () => api<ProgressResponse>('/progress') });
+
+/** Stage changes, cashier and new stores change many numbers at once: refetch everything. */
+function useGameChange<T>(fn: (input: T) => Promise<unknown>) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: () => qc.invalidateQueries(),
+  });
+}
+
+export const useAdvanceStage = () =>
+  useGameChange(() => api<GameView>('/progress/advance', { method: 'POST' }));
+
+export const useCashier = () =>
+  useGameChange((v: { storeId: number; hired: boolean }) =>
+    api<GameView>(`/stores/${v.storeId}/cashier`, { method: 'PUT', body: { hired: v.hired } }),
+  );
+
+export const useOpenStore = () =>
+  useGameChange((input: OpenStoreInput) =>
+    api<CommandResponse>('/stores', { method: 'POST', body: input }),
+  );

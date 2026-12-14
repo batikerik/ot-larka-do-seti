@@ -5,6 +5,7 @@
 import type { Stage, StoreLevel } from './config.ts';
 import type { ReconciliationScope } from './ledger.ts';
 import type { StoreDaySummary } from './simulation.ts';
+import type { NEW_STORE, ProgressMetrics, StageProgress } from './progression.ts';
 import type { PeriodReport } from './reports.ts';
 import type { ExpenseKind, OperationSource, OperationType } from './types.ts';
 
@@ -171,4 +172,31 @@ export interface RuleView {
   stats: { triggers: number; unitsOrdered: number; rejected: number; lastDay: number | null };
   /** Latest operations the rule produced (orders and refusals), newest first. */
   recent: OperationView[];
+}
+
+export interface NetworkStoreRow {
+  storeId: number;
+  name: string;
+  levelLabel: string;
+  hasCashier: boolean;
+  cash: number;
+  /** Stock at purchase cost. */
+  stockValue: number;
+  unitsOnHand: number;
+  capacity: number;
+  /** For the last 7 closed days. */
+  revenue: number;
+  profit: number;
+  unitsSold: number;
+  missedUnits: number;
+}
+
+export interface ProgressResponse {
+  metrics: ProgressMetrics;
+  progress: StageProgress;
+  network: NetworkStoreRow[];
+  newStore: typeof NEW_STORE & {
+    /** Why a new store cannot be opened now; null when it can. */
+    blockedBy: string | null;
+  };
 }

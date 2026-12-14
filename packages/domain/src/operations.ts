@@ -108,7 +108,7 @@ export function applyCommand(state: GameState, cmd: Command, ctx: CommandContext
       break;
     }
     case 'transfer':
-      transfer(tx, cmd.fromStoreId, cmd.toStoreId, cmd.items);
+      transfer(tx, cmd.fromStoreId, cmd.toStoreId, cmd.items, cmd.cash ?? 0, cmd.note);
       break;
     case 'upgrade': {
       requirePositiveMoney(cmd.cost, 'Стоимость');
@@ -260,14 +260,29 @@ function sale(tx: Tx, storeId: StoreId, items: ItemQty[]) {
   tx.emit({ storeId, type: 'sale', cashDelta: revenue, note: 'Продажа', lines });
 }
 
-function transfer(tx: Tx, fromId: StoreId, toId: StoreId, items: ItemQty[]) {
-  requireItems(items);
+/**
+ * Moves goods and/or money between two stores of the chain: two linked operations, one per store.
+ * Goods keep their purchase cost (no profit inside the chain); money moved is not revenue.
+ */
+function transfer(
+  tx: Tx,
+  fromId: StoreId,
+  toId: StoreId,
+  items: ItemQty[],
+  cash: Kopecks,
+  note?: string,
+) {
   if (fromId === toId) {
-    throw new DomainError('invalid_input', 'Нельзя переместить товар в ту же точку.');
+    throw new DomainError('invalid_input', 'Нельзя переместить в ту же точку.');
+  }
+  if (cash !== 0) requirePositiveMoney(cash, 'Сумма');
+  if (items.length === 0 && cash === 0) {
+    throw new DomainError('invalid_input', 'Выберите товар или сумму для перемещения.');
   }
   for (const { qty } of items) requirePositiveInt(qty, 'Количество');
   const from = tx.store(fromId);
   const to = tx.store(toId);
+  if (cash > 0) requireCash(from, cash, 'на перемещение денег');
 
   const units = items.reduce((sum, i) => sum + i.qty, 0);
   const free = to.capacity - unitsOnHand(to);
@@ -312,18 +327,26 @@ function transfer(tx: Tx, fromId: StoreId, toId: StoreId, items: ItemQty[]) {
       costDelta: value,
     });
   }
+  from.cash -= cash;
+  to.cash += cash;
+
+  const what = [units > 0 ? `${units} шт.` : '', cash > 0 ? formatMoney(cash) : '']
+    .filter(Boolean)
+    .join(' и ');
   tx.emit({
     storeId: fromId,
     type: 'transfer',
     linkedStoreId: toId,
-    note: `Перемещение в точку #${toId}: ${units} шт.`,
+    cashDelta: -cash || 0, // avoid -0 when only goods move
+    note: note ?? `Перемещение в «${tx.storeName(toId)}»: ${what}`,
     lines: outLines,
   });
   tx.emit({
     storeId: toId,
     type: 'transfer',
     linkedStoreId: fromId,
-    note: `Перемещение из точки #${fromId}: ${units} шт.`,
+    cashDelta: cash,
+    note: note ?? `Перемещение из «${tx.storeName(fromId)}»: ${what}`,
     lines: inLines,
   });
 }
@@ -443,6 +466,10 @@ class Tx {
       throw new DomainError('unknown_product', `Товар #${productId} не найден.`, { productId });
     }
     return product;
+  }
+
+  storeName(storeId: StoreId): string {
+    return this.base.stores[storeId]?.name ?? `точка #${storeId}`;
   }
 
   productName(productId: ProductId): string {

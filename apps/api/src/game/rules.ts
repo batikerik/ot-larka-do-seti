@@ -1,4 +1,11 @@
-import { DomainError, type RuleCreate, type RuleUpdate, type RuleView } from '@game/domain';
+import {
+  DomainError,
+  stageAtLeast,
+  type Stage,
+  type RuleCreate,
+  type RuleUpdate,
+  type RuleView,
+} from '@game/domain';
 import type { Db } from '../db/database.ts';
 import { getOperationsByIds } from './queries.ts';
 
@@ -41,6 +48,13 @@ export function listRules(db: Db): RuleView[] {
 }
 
 export function createRule(db: Db, input: RuleCreate, day: number): number {
+  const stage = db.prepare('SELECT stage FROM game WHERE id = 1').pluck().get() as Stage;
+  if (!stageAtLeast(stage, 'shop')) {
+    throw new DomainError(
+      'stage_locked',
+      'Правила автозаказа откроются, когда ларёк станет магазином. Условия — на экране «Развитие».',
+    );
+  }
   const known = db
     .prepare(
       'SELECT s.name FROM store_products sp JOIN stores s ON s.id = sp.store_id WHERE sp.store_id = ? AND sp.product_id = ?',
