@@ -1,0 +1,7 @@
+node_modules
+dist
+.tsbuild
+data
+docs/ai-history
+docs/screenshots
+package-lock.json
