@@ -77,14 +77,27 @@ const ruleFields = {
   maxCashPct: z.number().int().min(1).max(100).nullable(),
 };
 
-export const ruleCreateSchema = z.object({ storeId: id, productId: id, ...ruleFields });
+export const ruleCreateSchema = z.object({
+  storeId: id,
+  productId: id,
+  ...ruleFields,
+  /** Take threshold and order size from the demand forecast. */
+  adaptive: z.boolean().default(false),
+});
+export type RuleCreateInput = z.input<typeof ruleCreateSchema>;
 export type RuleCreate = z.infer<typeof ruleCreateSchema>;
 
 export const ruleUpdateSchema = z
-  .object({ ...ruleFields, enabled: z.boolean() })
+  .object({ ...ruleFields, enabled: z.boolean(), adaptive: z.boolean() })
   .partial()
   .refine((v) => Object.keys(v).length > 0, 'Нечего менять');
 export type RuleUpdate = z.infer<typeof ruleUpdateSchema>;
+
+export const adaptationQuerySchema = z.object({
+  storeId: z.coerce.number().int().positive(),
+  /** How many past days of history to return. */
+  days: z.coerce.number().int().min(1).max(365).default(60),
+});
 
 export const runDaysSchema = z.object({ days: z.number().int().min(1).max(365).default(1) });
 

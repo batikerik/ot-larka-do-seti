@@ -4,6 +4,7 @@
  */
 import type { Stage, StoreLevel } from './config.ts';
 import type { ReconciliationScope } from './ledger.ts';
+import type { ADAPTATION } from './adaptation.ts';
 import type { StoreDaySummary } from './simulation.ts';
 import type { NEW_STORE, ProgressMetrics, StageProgress } from './progression.ts';
 import type { PeriodReport } from './reports.ts';
@@ -166,6 +167,12 @@ export interface RuleView {
   orderQty: number;
   maxCashPct: number | null;
   enabled: boolean;
+  adaptive: boolean;
+  /**
+   * What an adaptive rule will use on the next simulated day: the forecast's reorder point and
+   * order size. Null for a manual rule.
+   */
+  effective: { threshold: number; orderQty: number; forecast: number } | null;
   createdDay: number;
   /** Current stock of the product in the store. */
   currentQty: number;
@@ -199,4 +206,60 @@ export interface ProgressResponse {
     /** Why a new store cannot be opened now; null when it can. */
     blockedBy: string | null;
   };
+}
+
+/** One day of the demand model for one product: what it predicted, saw and learned. */
+export interface AdaptationPoint {
+  day: number;
+  productId: number;
+  price: number;
+  /** Units the catalog expects (no local taste). */
+  baseline: number;
+  /** Units the model predicted before the day: coefBefore × baseline. */
+  forecast: number;
+  /** Units customers asked for: sold + missed. */
+  actual: number;
+  sold: number;
+  missedStockout: number;
+  missedQueue: number;
+  coefBefore: number;
+  coefAfter: number;
+}
+
+export interface ForecastRow {
+  productId: number;
+  name: string;
+  icon: string;
+  price: number;
+  qty: number;
+  /** Tomorrow (the next simulated day), units. */
+  baseline: number;
+  forecast: number;
+  coef: number;
+  /** Days of data since the start or the last reset. */
+  days: number;
+  /** Reorder point and order size derived from the forecast. */
+  recommended: { threshold: number; orderQty: number };
+  /** The first rule for this product in this store, if any. */
+  rule: {
+    id: number;
+    adaptive: boolean;
+    enabled: boolean;
+    threshold: number;
+    orderQty: number;
+  } | null;
+  /** The latest update of the estimate; null before the first simulated day. */
+  last: AdaptationPoint | null;
+}
+
+export interface AdaptationResponse {
+  storeId: number;
+  /** The next day to simulate: the forecast is for this day. */
+  day: number;
+  settings: typeof ADAPTATION & { unitsPerCustomer: number };
+  /** Automation rules (and so applying the forecast) are available from the shop stage. */
+  automationUnlocked: boolean;
+  products: ForecastRow[];
+  /** Oldest first. */
+  history: AdaptationPoint[];
 }

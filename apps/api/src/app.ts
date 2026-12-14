@@ -1,4 +1,5 @@
 import {
+  adaptationQuerySchema,
   DomainError,
   newGameSchema,
   operationsQuerySchema,
@@ -14,6 +15,7 @@ import {
 import Fastify from 'fastify';
 import { z, ZodError } from 'zod';
 import { openDatabase, type Db } from './db/database.ts';
+import { buildAdaptation, resetAdaptation } from './game/adaptation.ts';
 import { buildPeriodReport, buildReconciliation, listOperations } from './game/queries.ts';
 import { listDayReports } from './game/days.ts';
 import { buildProgress } from './game/progress.ts';
@@ -105,6 +107,21 @@ export function buildApp(options: AppOptions = {}) {
   app.get('/api/reconciliation', () => buildReconciliation(db));
 
   /** Simulates 1..365 days; each day is atomic, the run stops at the first refused day. */
+  /** Demand model of a store: forecast per product, rule suggestions and day-by-day history. */
+  app.get('/api/adaptation', (req, reply) => {
+    const { storeId, days } = adaptationQuerySchema.parse(req.query);
+    const view = buildAdaptation(db, storeId, days);
+    if (!view) {
+      return reply
+        .status(404)
+        .send({ error: { code: 'unknown_store', message: `Точка #${storeId} не найдена.` } });
+    }
+    return view;
+  });
+
+  /** Back to the catalog's demand for every store. The operations journal is not touched. */
+  app.post('/api/adaptation/reset', () => ({ reset: resetAdaptation(db) }));
+
   app.post('/api/days/run', (req) => game.runDays(runDaysSchema.parse(req.body ?? {}).days));
 
   app.get('/api/days', (req) => {

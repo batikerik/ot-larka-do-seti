@@ -110,6 +110,8 @@ describe('stages are reachable by playing', () => {
         threshold: 20,
         orderQty: 40,
         maxCashPct: 30,
+        // The second store relies on the demand forecast (stage 7) for its reorder points.
+        adaptive: true,
       });
     }
     const run = await ok<RunDaysResponse>('POST', '/api/days/run', { days: 30 });

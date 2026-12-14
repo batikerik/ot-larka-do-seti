@@ -7,10 +7,11 @@ import { DayRunnerProvider } from './lib/day-runner.tsx';
 import { useGame } from './lib/queries.ts';
 import { useRoute } from './lib/router.ts';
 import { StoreContext } from './lib/store-context.tsx';
+import { AnalyticsScreen } from './screens/AnalyticsScreen.tsx';
 import { AutomationScreen } from './screens/AutomationScreen.tsx';
 import { GrowthScreen } from './screens/GrowthScreen.tsx';
 import { JournalScreen } from './screens/JournalScreen.tsx';
-import { PlaceholderScreen } from './screens/PlaceholderScreen.tsx';
+
 import { ReconciliationScreen } from './screens/ReconciliationScreen.tsx';
 import { ShopScreen } from './screens/ShopScreen.tsx';
 import { StockScreen } from './screens/StockScreen.tsx';
@@ -46,7 +47,7 @@ export function App() {
           {route === 'reconciliation' && <ReconciliationScreen />}
           {route === 'automation' && <AutomationScreen game={game.data} />}
           {route === 'growth' && <GrowthScreen game={game.data} />}
-          {route === 'analytics' && <PlaceholderScreen route={route} />}
+          {route === 'analytics' && <AnalyticsScreen game={game.data} />}
         </Layout>
         <DayReportDialog game={game.data} />
       </DayRunnerProvider>

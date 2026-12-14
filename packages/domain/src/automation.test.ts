@@ -11,6 +11,7 @@ const rule = (over: Partial<AutomationRule> = {}): AutomationRule => ({
   orderQty: 30,
   maxCashPct: null,
   enabled: true,
+  adaptive: false,
   ...over,
 });
 

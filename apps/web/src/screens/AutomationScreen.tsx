@@ -1,11 +1,11 @@
-import type { GameView, RuleView, StockRow } from '@game/domain';
-import { Bot, Lock, Pencil, Plus, Trash2, WandSparkles, Zap } from 'lucide-react';
+import { ADAPTATION, type GameView, type RuleView, type StockRow } from '@game/domain';
+import { Bot, Lock, Pencil, Plus, Sparkles, Trash2, WandSparkles, Zap } from 'lucide-react';
 import { useId, useState } from 'react';
 import { Feed } from '../components/Feed.tsx';
 import { Modal } from '../components/Modal.tsx';
 import { ProductIcon } from '../components/ProductIcon.tsx';
 import { Badge, Button, cx, Empty, ErrorBox, SectionTitle, Spinner } from '../components/ui.tsx';
-import { formatMoney, plural } from '../lib/format.ts';
+import { formatMoney, formatUnits, plural } from '../lib/format.ts';
 import { useRuleMutation, useRules, useStock } from '../lib/queries.ts';
 import { useStoreId } from '../lib/store-context.tsx';
 import { useToast } from '../lib/toast.ts';
@@ -155,7 +155,8 @@ function RuleCard({ rule, onEdit }: { rule: RuleView; onEdit: () => void }) {
   const mutation = useRuleMutation();
   const toast = useToast();
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const fires = rule.enabled && rule.currentQty < rule.threshold;
+  const threshold = rule.effective?.threshold ?? rule.threshold;
+  const fires = rule.enabled && rule.currentQty < threshold;
 
   return (
     <li className={cx('card flex flex-col gap-3 p-4', !rule.enabled && 'opacity-70')}>
@@ -168,8 +169,14 @@ function RuleCard({ rule, onEdit }: { rule: RuleView; onEdit: () => void }) {
             <span className="text-muted">#{rule.id}</span> {rule.productName}
           </p>
           <p className="text-sm text-ink-2">
-            Если остаток &lt; <b className="num">{rule.threshold}</b> → заказать{' '}
-            <b className="num">{rule.orderQty} шт.</b>
+            {rule.effective && (
+              <Badge tone="terra" className="mr-1">
+                <Sparkles className="size-3" aria-hidden />
+                по прогнозу
+              </Badge>
+            )}
+            Если остаток &lt; <b className="num">{threshold}</b> → заказать{' '}
+            <b className="num">{rule.effective?.orderQty ?? rule.orderQty} шт.</b>
             {rule.maxCashPct !== null && (
               <>
                 {' '}
@@ -177,6 +184,15 @@ function RuleCard({ rule, onEdit }: { rule: RuleView; onEdit: () => void }) {
               </>
             )}
           </p>
+          {rule.effective && (
+            <p className="mt-1 text-xs text-muted">
+              Прогноз спроса на завтра —{' '}
+              <span className="num">{formatUnits(rule.effective.forecast)}</span> шт./день: порог ={' '}
+              {ADAPTATION.reorderDays.toLocaleString('ru-RU')} дня, заказ ={' '}
+              {ADAPTATION.orderDays.toLocaleString('ru-RU')} дня спроса. Ручные числа (
+              {rule.threshold} / {rule.orderQty}) — запасные. Подробнее — в «Аналитике».
+            </p>
+          )}
         </div>
         <label className="flex cursor-pointer items-center gap-2 text-xs font-bold">
           <input
@@ -291,6 +307,7 @@ function RuleForm({
   const [orderQty, setOrderQty] = useState(rule?.orderQty ?? 30);
   const [limitOn, setLimitOn] = useState(rule ? rule.maxCashPct !== null : true);
   const [pct, setPct] = useState(rule?.maxCashPct ?? 50);
+  const [adaptive, setAdaptive] = useState(rule?.adaptive ?? true);
   const mutation = useRuleMutation();
   const toast = useToast();
   const ids = { product: useId(), threshold: useId(), qty: useId(), pct: useId() };
@@ -323,8 +340,11 @@ function RuleForm({
     const maxCashPct = limitOn ? pct : null;
     mutation.mutate(
       rule
-        ? { type: 'update', id: rule.id, patch: { threshold, orderQty, maxCashPct } }
-        : { type: 'create', rule: { storeId, productId, threshold, orderQty, maxCashPct } },
+        ? { type: 'update', id: rule.id, patch: { threshold, orderQty, maxCashPct, adaptive } }
+        : {
+            type: 'create',
+            rule: { storeId, productId, threshold, orderQty, maxCashPct, adaptive },
+          },
       {
         onSuccess: () => {
           toast({ message: rule ? `Правило #${rule.id} сохранено` : 'Правило добавлено' });
@@ -390,6 +410,22 @@ function RuleForm({
             className={field}
           />
         </div>
+      </div>
+      <div className="rounded-xl bg-terra-soft/60 p-3">
+        <label className="flex items-center gap-2 text-sm font-bold">
+          <input
+            type="checkbox"
+            checked={adaptive}
+            onChange={(e) => setAdaptive(e.target.checked)}
+          />
+          Порог и заказ — по прогнозу спроса
+        </label>
+        <p className="mt-1 text-xs text-ink-2">
+          Каждый вечер правило берёт порог = {ADAPTATION.reorderDays.toLocaleString('ru-RU')} дня
+          прогноза и заказ = {ADAPTATION.orderDays.toLocaleString('ru-RU')} дня прогноза. Прогноз
+          учится на продажах и упущенном спросе — см. «Аналитику». Числа ниже останутся запасными:
+          ими правило пользуется, если адаптацию выключить.
+        </p>
       </div>
       <div className="rounded-xl bg-paper-2 p-3">
         <label className="flex items-center gap-2 text-sm font-bold">

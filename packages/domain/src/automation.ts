@@ -1,3 +1,4 @@
+import { adaptiveOrder } from './adaptation.ts';
 import { formatMoney, type Kopecks } from './money.ts';
 import { applyCommand, maxAffordableQty, unitsOnHand } from './operations.ts';
 import type { AutomationRule, GameState, OperationDraft } from './types.ts';
@@ -11,10 +12,19 @@ export interface AutomationOutcome {
   productId: number;
   status: AutomationStatus;
   stockBefore: number;
+  /** The reorder point that was applied (the forecast's for an adaptive rule). */
+  threshold: number;
   requested: number;
   ordered: number;
+  /** Forecast of units per day an adaptive rule used; null for a manual rule. */
+  forecast: number | null;
   note: string;
 }
+
+/** Forecast units per day for tomorrow, by store and product. */
+export type Forecasts = Record<number, Record<number, number>>;
+
+const units = (n: number) => n.toLocaleString('ru-RU', { maximumFractionDigits: 1 });
 
 /**
  * Evaluates enabled rules in id order against the current state. A triggered rule orders
@@ -22,7 +32,8 @@ export interface AutomationOutcome {
  * less than a quarter of `orderQty`. Otherwise it records an `order_rejected` operation with the reason —
  * stock and cash stay untouched, but the player sees why nothing arrived.
  * Money reserved for tomorrow morning's costs is never spent, so automation cannot leave a
- * store unable to open.
+ * store unable to open. An adaptive rule with a forecast uses the forecast's reorder point and
+ * order size instead of its own numbers.
  */
 export function runAutomation(
   state: GameState,
@@ -31,6 +42,8 @@ export function runAutomation(
   deliveryFee: Kopecks,
   /** Money each store keeps for tomorrow morning's rent and salary; automation never spends it. */
   reserves: Record<number, Kopecks> = {},
+  /** Tomorrow's demand forecast, used by adaptive rules. */
+  forecasts: Forecasts = {},
 ): { state: GameState; operations: OperationDraft[]; outcomes: AutomationOutcome[] } {
   const operations: OperationDraft[] = [];
   const outcomes: AutomationOutcome[] = [];
@@ -41,7 +54,12 @@ export function runAutomation(
     const item = store?.stock[rule.productId];
     const product = state.products[rule.productId];
     if (!store || !item || !product) continue;
-    if (item.qty >= rule.threshold) continue;
+    const forecast = rule.adaptive ? (forecasts[rule.storeId]?.[rule.productId] ?? null) : null;
+    const { threshold, orderQty } =
+      forecast === null
+        ? { threshold: rule.threshold, orderQty: rule.orderQty }
+        : adaptiveOrder(forecast);
+    if (item.qty >= threshold) continue;
 
     const ctx = { day, source: 'automation' as const, ruleId: rule.id };
     const free = store.capacity - unitsOnHand(store);
@@ -53,8 +71,11 @@ export function runAutomation(
         : Math.min(spendable, Math.floor((store.cash * rule.maxCashPct) / 100));
     const limitedByReserve = budget === spendable && reserve > 0;
     const byCash = maxAffordableQty(budget, product.unitCost, deliveryFee, Number.MAX_SAFE_INTEGER);
-    const qty = Math.min(rule.orderQty, byCash, Math.max(0, free));
-    const trigger = `остаток ${item.qty} < порога ${rule.threshold}`;
+    const qty = Math.min(orderQty, byCash, Math.max(0, free));
+    const trigger =
+      forecast === null
+        ? `остаток ${item.qty} < порога ${threshold}`
+        : `остаток ${item.qty} < адаптивного порога ${threshold} (прогноз ${units(forecast)} шт./день)`;
     const budgetText = limitedByReserve
       ? store.cash <= reserve
         ? `в кассе ${formatMoney(store.cash)}, а на завтрашние аренду и зарплату нужно ${formatMoney(reserve)} — автозаказ их не тратит`
@@ -65,16 +86,16 @@ export function runAutomation(
 
     // A tiny order is not worth its delivery fee: below a quarter of the planned quantity the
     // rule waits for money instead of buying a few units at a loss.
-    const minQty = Math.ceil(rule.orderQty / 4);
+    const minQty = Math.ceil(orderQty / 4);
     let note: string;
     let status: AutomationStatus;
     if (qty >= minQty) {
-      status = qty < rule.orderQty ? 'partial' : 'ordered';
+      status = qty < orderQty ? 'partial' : 'ordered';
       const limit = free < byCash ? `на складе свободно ${free} шт.` : budgetText;
       note =
         status === 'ordered'
           ? `Автозаказ «${product.name}»: ${trigger}, заказано ${qty} шт.`
-          : `Автозаказ «${product.name}»: ${trigger}, заказано ${qty} из ${rule.orderQty} шт. — ${limit}`;
+          : `Автозаказ «${product.name}»: ${trigger}, заказано ${qty} из ${orderQty} шт. — ${limit}`;
       const result = applyCommand(
         state,
         {
@@ -104,7 +125,7 @@ export function runAutomation(
         {
           type: 'order_rejected',
           storeId: rule.storeId,
-          items: [{ productId: rule.productId, qty: rule.orderQty }],
+          items: [{ productId: rule.productId, qty: orderQty }],
           reason: note,
         },
         ctx,
@@ -118,8 +139,10 @@ export function runAutomation(
       productId: rule.productId,
       status,
       stockBefore: item.qty,
-      requested: rule.orderQty,
+      threshold,
+      requested: orderQty,
       ordered: status === 'rejected' ? 0 : qty,
+      forecast,
       note,
     });
   }

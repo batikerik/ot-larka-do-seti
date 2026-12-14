@@ -1,4 +1,11 @@
-import { runAutomation, type AutomationOutcome } from './automation.ts';
+import {
+  adaptDay,
+  estimateOf,
+  type AdaptationState,
+  type AdaptationStep,
+  type DemandObservation,
+} from './adaptation.ts';
+import { runAutomation, type AutomationOutcome, type Forecasts } from './automation.ts';
 import { WEEKDAY_FACTORS } from './config.ts';
 import { DomainError } from './errors.ts';
 import { formatMoney, type Kopecks } from './money.ts';
@@ -39,6 +46,8 @@ export interface DayParams {
   stores: Record<StoreId, StoreDayConfig>;
   demand: Record<ProductId, DemandProfile>;
   rules: AutomationRule[];
+  /** Current demand estimates; missing means the initial ones. */
+  adaptation?: AdaptationState;
 }
 
 export interface StoreDaySummary {
@@ -57,6 +66,8 @@ export interface DayResult {
   state: GameState;
   operations: OperationDraft[];
   stores: StoreDaySummary[];
+  /** Demand estimates after this day and the updates that produced them. */
+  adaptation: { state: AdaptationState; steps: AdaptationStep[] };
 }
 
 /**
@@ -77,9 +88,17 @@ export function priceFactor(profile: DemandProfile, price: Kopecks): number {
   return Math.min(3, Math.max(0.1, f));
 }
 
-/** Expected customers for a product in a store on a given day: the true mean of the simulation. */
-export function expectedCustomers(
-  params: Pick<DayParams, 'seed' | 'demand' | 'stores'>,
+/** Share of customers who want two units instead of one. */
+export const TWO_UNIT_SHARE = 0.25;
+/** Average units one customer wants. */
+export const UNITS_PER_CUSTOMER = 1 + TWO_UNIT_SHARE;
+
+/**
+ * Customers the game's public knowledge predicts: catalog demand × store traffic × price ×
+ * weekday, without the hidden local taste. This is the adaptation's starting point.
+ */
+export function baselineCustomers(
+  params: Pick<DayParams, 'demand' | 'stores'>,
   storeId: StoreId,
   productId: ProductId,
   price: Kopecks,
@@ -90,9 +109,22 @@ export function expectedCustomers(
   return (
     profile.baseDemand *
     (params.stores[storeId]?.traffic ?? 1) *
-    localTaste(params.seed, storeId, productId) *
     priceFactor(profile, price) *
     weekdayFactor(day)
+  );
+}
+
+/** Expected customers for a product in a store on a given day: the true mean of the simulation. */
+export function expectedCustomers(
+  params: Pick<DayParams, 'seed' | 'demand' | 'stores'>,
+  storeId: StoreId,
+  productId: ProductId,
+  price: Kopecks,
+  day: number,
+): number {
+  return (
+    baselineCustomers(params, storeId, productId, price, day) *
+    localTaste(params.seed, storeId, productId)
   );
 }
 
@@ -101,7 +133,8 @@ export function expectedCustomers(
  * 1. morning — rent and salaries are paid; if a store cannot pay, the whole day is refused;
  * 2. customers — each wants one product (1–2 units); served while capacity lasts; a product out
  *    of stock or a too-long queue becomes missed demand (`sale_missed`, needed for adaptation);
- * 3. evening — automation rules restock for tomorrow.
+ * 3. the demand model learns from what customers asked for (adaptation.ts);
+ * 4. evening — automation rules restock for tomorrow, adaptive ones by the new forecast.
  * Returns the operations in order; nothing is persisted here.
  */
 export function simulateDay(state: GameState, params: DayParams): DayResult {
@@ -164,7 +197,8 @@ export function simulateDay(state: GameState, params: DayParams): DayResult {
     });
   }
 
-  // 2. Customers.
+  // 2. Customers. Everything they asked for (sold or missed) is the adaptation's evidence.
+  const observations: DemandObservation[] = [];
   for (const storeId of storeIds) {
     const cfg = params.stores[storeId]!;
     const summary = summaries.get(storeId)!;
@@ -182,11 +216,12 @@ export function simulateDay(state: GameState, params: DayParams): DayResult {
         params.day,
       );
       const n = poisson(rng, lambda);
-      for (let i = 0; i < n; i += 1) wants.push({ productId, qty: rng() < 0.25 ? 2 : 1 });
+      for (let i = 0; i < n; i += 1) wants.push({ productId, qty: rng() < TWO_UNIT_SHARE ? 2 : 1 });
     }
     const queue = shuffle(rng, wants);
     summary.customers = queue.length;
 
+    const sold = new Map<ProductId, number>();
     const missedStock = new Map<ProductId, number>();
     const missedQueue = new Map<ProductId, number>();
     queue.forEach((c, index) => {
@@ -204,6 +239,7 @@ export function simulateDay(state: GameState, params: DayParams): DayResult {
         });
         summary.served += 1;
         summary.unitsSold += sell;
+        sold.set(c.productId, (sold.get(c.productId) ?? 0) + sell);
         summary.revenue += op!.cashDelta;
       }
       if (sell < c.qty) {
@@ -230,6 +266,30 @@ export function simulateDay(state: GameState, params: DayParams): DayResult {
       });
       summary.missedQueue += qty;
     }
+    for (const productId of Object.keys(stock).map(Number)) {
+      const price = stock[productId]!.price;
+      observations.push({
+        storeId,
+        productId,
+        price,
+        baseline:
+          baselineCustomers(params, storeId, productId, price, params.day) * UNITS_PER_CUSTOMER,
+        sold: sold.get(productId) ?? 0,
+        missedStockout: missedStock.get(productId) ?? 0,
+        missedQueue: missedQueue.get(productId) ?? 0,
+      });
+    }
+  }
+  const adaptation = adaptDay(params.adaptation ?? {}, params.day, observations);
+
+  // Tomorrow's forecast for adaptive rules: the learned coefficient × tomorrow's baseline.
+  const forecasts: Forecasts = {};
+  for (const obs of observations) {
+    const coef = estimateOf(adaptation.state, obs.storeId, obs.productId).coef;
+    (forecasts[obs.storeId] ??= {})[obs.productId] =
+      coef *
+      baselineCustomers(params, obs.storeId, obs.productId, obs.price, params.day + 1) *
+      UNITS_PER_CUSTOMER;
   }
 
   // 3. Evening automation.
@@ -238,10 +298,17 @@ export function simulateDay(state: GameState, params: DayParams): DayResult {
     const cfg = params.stores[storeId]!;
     reserves[storeId] = cfg.rent + cfg.salary;
   }
-  const auto = runAutomation(state, params.rules, params.day, params.deliveryFee, reserves);
+  const auto = runAutomation(
+    state,
+    params.rules,
+    params.day,
+    params.deliveryFee,
+    reserves,
+    forecasts,
+  );
   state = auto.state;
   operations.push(...auto.operations);
   for (const outcome of auto.outcomes) summaries.get(outcome.storeId)?.automation.push(outcome);
 
-  return { state, operations, stores: [...summaries.values()] };
+  return { state, operations, stores: [...summaries.values()], adaptation };
 }

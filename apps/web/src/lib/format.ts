@@ -64,3 +64,13 @@ export function describeLines(op: Pick<OperationView, 'lines'>): string {
 export function signedQty(n: number): string {
   return n > 0 ? `+${n}` : n < 0 ? `−${Math.abs(n)}` : '0';
 }
+
+/** Units with one decimal at most: 18.43 → "18,4". */
+export function formatUnits(n: number): string {
+  return n.toLocaleString('ru-RU', { maximumFractionDigits: 1 });
+}
+
+/** Demand coefficient: 1.234 → "×1,23". */
+export function formatCoef(n: number): string {
+  return `×${n.toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}

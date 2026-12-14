@@ -23,6 +23,7 @@ import {
   type StockRow,
 } from '@game/domain';
 import { resetDatabase, type Db } from '../db/database.ts';
+import { saveAdaptation } from './adaptation.ts';
 import { getOperationsByIds } from './queries.ts';
 import { buildDayParams, toDayReport } from './days.ts';
 import { buildProgress } from './progress.ts';
@@ -248,6 +249,7 @@ export class GameService {
         const params = buildDayParams(this.db, g.day, g.seed, START.deliveryFee);
         const result = simulateDay(before, params);
         commitResult(this.db, before, result);
+        saveAdaptation(this.db, g.day, result.adaptation);
         const report = toDayReport(this.db, g.day, result);
         this.db
           .prepare('INSERT INTO day_log (day, summary, created_at) VALUES (?, ?, ?)')

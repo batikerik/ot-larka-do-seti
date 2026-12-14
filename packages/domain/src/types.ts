@@ -130,4 +130,9 @@ export interface AutomationRule {
   /** Optional cap: never spend more than this percentage of the store's cash on one order. */
   maxCashPct: number | null;
   enabled: boolean;
+  /**
+   * Adaptive rules take the threshold and order size from the demand forecast
+   * (see adaptation.ts); `threshold` and `orderQty` are then only the fallback.
+   */
+  adaptive: boolean;
 }

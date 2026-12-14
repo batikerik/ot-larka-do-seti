@@ -1,4 +1,5 @@
 import {
+  adaptiveOrder,
   DomainError,
   stageAtLeast,
   type Stage,
@@ -7,6 +8,7 @@ import {
   type RuleView,
 } from '@game/domain';
 import type { Db } from '../db/database.ts';
+import { nextDayForecasts } from './adaptation.ts';
 import { getOperationsByIds } from './queries.ts';
 
 const RECENT = 5;
@@ -17,7 +19,7 @@ export function listRules(db: Db): RuleView[] {
     .prepare(
       `SELECT r.id, r.store_id AS storeId, s.name AS storeName, r.product_id AS productId,
               p.name AS productName, p.icon AS productIcon, r.threshold, r.order_qty AS orderQty,
-              r.max_cash_pct AS maxCashPct, r.enabled, r.created_day AS createdDay,
+              r.max_cash_pct AS maxCashPct, r.enabled, r.adaptive, r.created_day AS createdDay,
               COALESCE(sp.qty, 0) AS currentQty
        FROM automation_rules r
        JOIN stores s ON s.id = r.store_id
@@ -25,7 +27,11 @@ export function listRules(db: Db): RuleView[] {
        LEFT JOIN store_products sp ON sp.store_id = r.store_id AND sp.product_id = r.product_id
        ORDER BY r.id`,
     )
-    .all() as (Omit<RuleView, 'enabled' | 'stats' | 'recent'> & { enabled: number })[];
+    .all() as (Omit<RuleView, 'enabled' | 'adaptive' | 'effective' | 'stats' | 'recent'> & {
+    enabled: number;
+    adaptive: number;
+  })[];
+  const { forecast } = nextDayForecasts(db);
 
   const stats = db.prepare(
     `SELECT COUNT(DISTINCT o.day) AS triggers,
@@ -39,12 +45,17 @@ export function listRules(db: Db): RuleView[] {
     `SELECT id FROM operations WHERE rule_id = ? AND type IN ('purchase', 'order_rejected')
      ORDER BY id DESC LIMIT ${RECENT}`,
   );
-  return rows.map((r) => ({
-    ...r,
-    enabled: r.enabled === 1,
-    stats: stats.get(r.id) as RuleView['stats'],
-    recent: getOperationsByIds(db, recentIds.pluck().all(r.id) as number[]).reverse(),
-  }));
+  return rows.map((r) => {
+    const f = forecast[r.storeId]?.[r.productId];
+    return {
+      ...r,
+      enabled: r.enabled === 1,
+      adaptive: r.adaptive === 1,
+      effective: r.adaptive === 1 && f !== undefined ? { ...adaptiveOrder(f), forecast: f } : null,
+      stats: stats.get(r.id) as RuleView['stats'],
+      recent: getOperationsByIds(db, recentIds.pluck().all(r.id) as number[]).reverse(),
+    };
+  });
 }
 
 export function createRule(db: Db, input: RuleCreate, day: number): number {
@@ -69,8 +80,8 @@ export function createRule(db: Db, input: RuleCreate, day: number): number {
   return Number(
     db
       .prepare(
-        `INSERT INTO automation_rules (store_id, product_id, threshold, order_qty, max_cash_pct, enabled, created_day, updated_at)
-         VALUES (?, ?, ?, ?, ?, 1, ?, ?)`,
+        `INSERT INTO automation_rules (store_id, product_id, threshold, order_qty, max_cash_pct, enabled, adaptive, created_day, updated_at)
+         VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?)`,
       )
       .run(
         input.storeId,
@@ -78,6 +89,7 @@ export function createRule(db: Db, input: RuleCreate, day: number): number {
         input.threshold,
         input.orderQty,
         input.maxCashPct,
+        input.adaptive ? 1 : 0,
         day,
         new Date().toISOString(),
       ).lastInsertRowid,
@@ -90,6 +102,7 @@ export function updateRule(db: Db, id: number, patch: RuleUpdate): boolean {
     orderQty: 'order_qty',
     maxCashPct: 'max_cash_pct',
     enabled: 'enabled',
+    adaptive: 'adaptive',
   };
   const sets: string[] = ['updated_at = @updatedAt'];
   const params: Record<string, unknown> = { id, updatedAt: new Date().toISOString() };

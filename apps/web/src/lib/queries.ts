@@ -1,4 +1,5 @@
 import type {
+  AdaptationResponse,
   CommandResponse,
   GameView,
   OperationsPage,
@@ -7,7 +8,7 @@ import type {
   ReportResponse,
   ProgressResponse,
   OpenStoreInput,
-  RuleCreate,
+  RuleCreateInput,
   RuleUpdate,
   RuleView,
   StockRow,
@@ -111,7 +112,7 @@ export function useRuleMutation() {
   return useMutation({
     mutationFn: (
       action:
-        | { type: 'create'; rule: RuleCreate }
+        | { type: 'create'; rule: RuleCreateInput }
         | { type: 'update'; id: number; patch: RuleUpdate }
         | { type: 'delete'; id: number },
     ): Promise<unknown> =>
@@ -120,7 +121,10 @@ export function useRuleMutation() {
         : action.type === 'update'
           ? api<RuleView>(`/rules/${action.id}`, { method: 'PATCH', body: action.patch })
           : api<void>(`/rules/${action.id}`, { method: 'DELETE' }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['rules'] }),
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ['rules'] });
+      await qc.invalidateQueries({ queryKey: ['adaptation'] });
+    },
   });
 }
 
@@ -148,3 +152,14 @@ export const useOpenStore = () =>
   useGameChange((input: OpenStoreInput) =>
     api<CommandResponse>('/stores', { method: 'POST', body: input }),
   );
+
+export const useAdaptation = (storeId: number, days: number) =>
+  useQuery({
+    queryKey: ['adaptation', storeId, days],
+    queryFn: () => api<AdaptationResponse>(`/adaptation${toQuery({ storeId, days })}`),
+    placeholderData: keepPreviousData,
+  });
+
+/** Back to the catalog's demand; the journal stays as it is. */
+export const useResetAdaptation = () =>
+  useGameChange(() => api<{ reset: number }>('/adaptation/reset', { method: 'POST' }));

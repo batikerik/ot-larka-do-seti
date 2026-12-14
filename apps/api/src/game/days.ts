@@ -8,6 +8,7 @@ import {
   type Kopecks,
 } from '@game/domain';
 import type { Db } from '../db/database.ts';
+import { loadAdaptation } from './adaptation.ts';
 
 interface StoreRow {
   id: number;
@@ -27,6 +28,7 @@ interface RuleRow {
   order_qty: number;
   max_cash_pct: number | null;
   enabled: number;
+  adaptive: number;
 }
 
 /** Demand is game configuration: looked up by SKU, so it never goes stale in a saved game. */
@@ -41,6 +43,7 @@ export function loadRules(db: Db): AutomationRule[] {
     orderQty: r.order_qty,
     maxCashPct: r.max_cash_pct,
     enabled: r.enabled === 1,
+    adaptive: r.adaptive === 1,
   }));
 }
 
@@ -69,7 +72,15 @@ export function buildDayParams(db: Db, day: number, seed: number, deliveryFee: K
         elasticity: spec.elasticity,
       };
   }
-  return { day, seed, deliveryFee, stores, demand, rules: loadRules(db) };
+  return {
+    day,
+    seed,
+    deliveryFee,
+    stores,
+    demand,
+    rules: loadRules(db),
+    adaptation: loadAdaptation(db),
+  };
 }
 
 export function toDayReport(db: Db, day: number, result: DayResult): DayReport {
