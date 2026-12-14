@@ -1,0 +1,62 @@
+import { z } from 'zod';
+import { OPERATION_SOURCES, OPERATION_TYPES } from './types.ts';
+
+/**
+ * Request schemas shared by the API (validation) and the web client (types).
+ * Money is always integer kopecks; quantities are positive integers.
+ */
+const id = z.number().int().positive();
+const qty = z.number().int().positive().max(100_000);
+const kopecks = z.number().int().positive().max(10_000_000_000);
+const items = z
+  .array(z.object({ productId: id, qty }))
+  .min(1)
+  .max(50);
+
+/** Commands a player may send. `capital` and `upgrade` are issued by the game itself. */
+export const playerCommandSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('purchase'), storeId: id, items }),
+  z.object({ type: z.literal('sale'), storeId: id, items }),
+  z.object({ type: z.literal('withdrawal'), storeId: id, amount: kopecks }),
+  z.object({ type: z.literal('deposit'), storeId: id, amount: kopecks }),
+  z.object({ type: z.literal('transfer'), fromStoreId: id, toStoreId: id, items }),
+  z.object({ type: z.literal('price_change'), storeId: id, productId: id, price: kopecks }),
+]);
+export type PlayerCommand = z.infer<typeof playerCommandSchema>;
+
+const csvOf = <T extends string>(values: readonly [T, ...T[]]) =>
+  z
+    .string()
+    .transform((s) => s.split(',').filter(Boolean))
+    .pipe(z.array(z.enum(values)));
+
+export const operationsQuerySchema = z.object({
+  search: z.string().trim().max(100).optional(),
+  types: csvOf(OPERATION_TYPES).optional(),
+  sources: csvOf(OPERATION_SOURCES).optional(),
+  storeId: z.coerce.number().int().positive().optional(),
+  productId: z.coerce.number().int().positive().optional(),
+  dayFrom: z.coerce.number().int().min(0).optional(),
+  dayTo: z.coerce.number().int().min(0).optional(),
+  sort: z.enum(['id', 'day', 'cashDelta']).default('id'),
+  order: z.enum(['asc', 'desc']).default('desc'),
+  limit: z.coerce.number().int().min(1).max(500).default(100),
+  offset: z.coerce.number().int().min(0).default(0),
+});
+export type OperationsQuery = z.infer<typeof operationsQuerySchema>;
+
+export const reportQuerySchema = z.object({
+  storeId: z.coerce.number().int().positive().optional(),
+  dayFrom: z.coerce.number().int().min(0).optional(),
+  dayTo: z.coerce.number().int().min(0).optional(),
+});
+export type ReportQuery = z.infer<typeof reportQuerySchema>;
+
+export const newGameSchema = z.object({
+  seed: z
+    .number()
+    .int()
+    .min(0)
+    .max(2 ** 31 - 1)
+    .optional(),
+});

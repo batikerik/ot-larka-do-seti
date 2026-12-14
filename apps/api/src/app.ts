@@ -1,7 +1,96 @@
+import {
+  DomainError,
+  newGameSchema,
+  operationsQuerySchema,
+  playerCommandSchema,
+  reportQuerySchema,
+  type ApiErrorBody,
+} from '@game/domain';
 import Fastify from 'fastify';
+import { z, ZodError } from 'zod';
+import { openDatabase, type Db } from './db/database.ts';
+import { buildPeriodReport, buildReconciliation, listOperations } from './game/queries.ts';
+import { GameService } from './game/service.ts';
 
-export function buildApp() {
+export interface AppOptions {
+  /** SQLite file path, or ':memory:' for tests. Defaults to data/game.db. */
+  dbPath?: string;
+}
+
+export function buildApp(options: AppOptions = {}) {
   const app = Fastify({ logger: false });
+  const db: Db = openDatabase(options.dbPath);
+  const game = new GameService(db);
+  game.ensureGame();
+
+  app.addHook('onClose', () => {
+    db.close();
+  });
+
+  app.setErrorHandler((err, _req, reply) => {
+    if (err instanceof DomainError) {
+      const body: ApiErrorBody = {
+        error: { code: err.code, message: err.message, details: err.details },
+      };
+      return reply.status(422).send(body);
+    }
+    if (err instanceof ZodError) {
+      const body: ApiErrorBody = {
+        error: {
+          code: 'invalid_request',
+          message: 'Некорректный запрос: проверьте введённые значения.',
+          details: { issues: z.treeifyError(err) },
+        },
+      };
+      return reply.status(400).send(body);
+    }
+    const status = (err as { statusCode?: number }).statusCode ?? 500;
+    if (status >= 500) console.error(err);
+    const body: ApiErrorBody = {
+      error: {
+        code: status >= 500 ? 'internal_error' : 'bad_request',
+        message: status >= 500 ? 'Внутренняя ошибка сервера.' : (err as Error).message,
+      },
+    };
+    return reply.status(status).send(body);
+  });
+
   app.get('/api/health', () => ({ ok: true }));
+
+  app.get('/api/game', () => game.getGame());
+
+  app.post('/api/game/new', (req) => {
+    const { seed } = newGameSchema.parse(req.body ?? {});
+    game.newGame(seed);
+    return game.getGame();
+  });
+
+  app.get('/api/stores/:storeId/stock', (req, reply) => {
+    const { storeId } = z.object({ storeId: z.coerce.number().int().positive() }).parse(req.params);
+    const stock = game.getStock(storeId);
+    if (!stock) {
+      return reply
+        .status(404)
+        .send({ error: { code: 'unknown_store', message: `Точка #${storeId} не найдена.` } });
+    }
+    return stock;
+  });
+
+  /** The player's actions. Each request becomes one or more journal operations, atomically. */
+  app.post('/api/operations', (req, reply) => {
+    const command = playerCommandSchema.parse(req.body);
+    const full =
+      command.type === 'purchase'
+        ? { ...command, deliveryFee: game.getGame().deliveryFee }
+        : command;
+    return reply.status(201).send(game.execute(full, { source: 'player' }));
+  });
+
+  app.get('/api/operations', (req) => listOperations(db, operationsQuerySchema.parse(req.query)));
+
+  app.get('/api/reports', (req) => buildPeriodReport(db, reportQuerySchema.parse(req.query)));
+
+  app.get('/api/reconciliation', () => buildReconciliation(db));
+
   return app;
 }
