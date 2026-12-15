@@ -1,8 +1,6 @@
 import {
   ADAPTATION,
   adaptiveOrder,
-  STORE_LEVELS,
-  UNITS_PER_CUSTOMER,
   type AdaptationResponse,
   type OperationsPage,
   type ReconciliationResponse,
@@ -64,14 +62,7 @@ describe('GET /api/adaptation', () => {
     for (const p of a.products) {
       expect(p).toMatchObject({ coef: 1, days: 0, last: null, rule: null });
       expect(p.forecast).toBeCloseTo(p.baseline);
-      expect(p.recommended).toEqual(adaptiveOrder(p.sellable));
-    }
-    // A stall serves only so many customers: the rules order for that, not the whole demand.
-    const total = (k: 'forecast' | 'sellable') => a.products.reduce((s, p) => s + p[k], 0);
-    expect(total('sellable')).toBeLessThan(total('forecast'));
-    expect(total('sellable')).toBeCloseTo(STORE_LEVELS.stall.serviceCapacity * UNITS_PER_CUSTOMER);
-    for (const p of a.products) {
-      expect(p.sellable / p.forecast).toBeCloseTo(total('sellable') / total('forecast'));
+      expect(p.recommended).toEqual(adaptiveOrder(p.forecast));
     }
   });
 
@@ -161,7 +152,7 @@ describe('adaptive automation rules', () => {
     );
     const forecast = (await adaptation()).products.find((p) => p.productId === WATER)!;
     expect(rule.adaptive).toBe(true);
-    expect(rule.effective).toEqual({ ...forecast.recommended, forecast: forecast.sellable });
+    expect(rule.effective).toEqual({ ...forecast.recommended, forecast: forecast.forecast });
 
     await run(1);
     const orders = await call<OperationsPage>(

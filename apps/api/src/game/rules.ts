@@ -31,7 +31,7 @@ export function listRules(db: Db): RuleView[] {
     enabled: number;
     adaptive: number;
   })[];
-  const { sellable } = nextDayForecasts(db);
+  const { forecast } = nextDayForecasts(db);
 
   const stats = db.prepare(
     `SELECT COUNT(DISTINCT o.day) AS triggers,
@@ -46,7 +46,7 @@ export function listRules(db: Db): RuleView[] {
      ORDER BY id DESC LIMIT ${RECENT}`,
   );
   return rows.map((r) => {
-    const f = sellable[r.storeId]?.[r.productId];
+    const f = forecast[r.storeId]?.[r.productId];
     return {
       ...r,
       enabled: r.enabled === 1,

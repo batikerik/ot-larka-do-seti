@@ -113,21 +113,6 @@ export function adaptDay(
   return { state: next, steps };
 }
 
-/**
- * Customers beyond a store's service capacity leave from the queue, so stock bought for them
- * only ties up cash. Scales a store's forecasts (units/day) down in proportion so that together
- * they fit what the store can serve; forecasts that already fit are returned unchanged.
- */
-export function servable(
-  forecasts: Record<ProductId, number>,
-  capacityUnits: number,
-): Record<ProductId, number> {
-  const total = Object.values(forecasts).reduce((s, f) => s + f, 0);
-  if (total <= capacityUnits || total <= 0) return forecasts;
-  const share = capacityUnits / total;
-  return Object.fromEntries(Object.entries(forecasts).map(([id, f]) => [id, f * share]));
-}
-
 /** Reorder point and order size an adaptive rule uses for a forecast of units per day. */
 export function adaptiveOrder(forecastPerDay: number): { threshold: number; orderQty: number } {
   return {

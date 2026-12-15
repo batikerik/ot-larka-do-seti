@@ -1,7 +1,6 @@
 import {
   adaptDay,
   estimateOf,
-  servable,
   type AdaptationState,
   type AdaptationStep,
   type DemandObservation,
@@ -283,20 +282,14 @@ export function simulateDay(state: GameState, params: DayParams): DayResult {
   }
   const adaptation = adaptDay(params.adaptation ?? {}, params.day, observations);
 
-  // Tomorrow's forecast for adaptive rules: the learned coefficient × tomorrow's baseline,
-  // limited to what the store can serve (the queue takes the rest).
-  const demand: Forecasts = {};
+  // Tomorrow's forecast for adaptive rules: the learned coefficient × tomorrow's baseline.
+  const forecasts: Forecasts = {};
   for (const obs of observations) {
     const coef = estimateOf(adaptation.state, obs.storeId, obs.productId).coef;
-    (demand[obs.storeId] ??= {})[obs.productId] =
+    (forecasts[obs.storeId] ??= {})[obs.productId] =
       coef *
       baselineCustomers(params, obs.storeId, obs.productId, obs.price, params.day + 1) *
       UNITS_PER_CUSTOMER;
-  }
-  const forecasts: Forecasts = {};
-  for (const [storeId, byProduct] of Object.entries(demand)) {
-    const capacity = params.stores[Number(storeId)]!.serviceCapacity * UNITS_PER_CUSTOMER;
-    forecasts[Number(storeId)] = servable(byProduct, capacity);
   }
 
   // 3. Evening automation.

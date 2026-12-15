@@ -172,12 +172,7 @@ export interface RuleView {
    * What an adaptive rule will use on the next simulated day: the forecast's reorder point and
    * order size. Null for a manual rule.
    */
-  effective: {
-    threshold: number;
-    orderQty: number;
-    /** Units per day the rule orders for: the forecast limited to what the store can serve. */
-    forecast: number;
-  } | null;
+  effective: { threshold: number; orderQty: number; forecast: number } | null;
   createdDay: number;
   /** Current stock of the product in the store. */
   currentQty: number;
@@ -239,17 +234,11 @@ export interface ForecastRow {
   qty: number;
   /** Tomorrow (the next simulated day), units. */
   baseline: number;
-  /** Demand forecast: everything customers are expected to ask for. */
   forecast: number;
-  /**
-   * The part of the forecast the store can serve: when all products together exceed the
-   * service capacity, the queue takes the rest. Adaptive rules order for this.
-   */
-  sellable: number;
   coef: number;
   /** Days of data since the start or the last reset. */
   days: number;
-  /** Reorder point and order size derived from the sellable forecast. */
+  /** Reorder point and order size derived from the forecast. */
   recommended: { threshold: number; orderQty: number };
   /** The first rule for this product in this store, if any. */
   rule: {

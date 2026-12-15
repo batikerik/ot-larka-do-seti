@@ -5,7 +5,6 @@ import {
   adaptiveOrder,
   estimateOf,
   ewma,
-  servable,
   type AdaptationState,
   type DemandObservation,
 } from './adaptation.ts';
@@ -209,19 +208,5 @@ describe('adaptive automation rules', () => {
     const outcome = r.stores[0]!.automation[0]!;
     expect(outcome.forecast).toBeCloseTo(expected);
     expect(outcome.threshold).toBe(adaptiveOrder(expected).threshold);
-  });
-});
-
-describe('servable', () => {
-  it('keeps forecasts that fit what the store can serve', () => {
-    const f = { 1: 10, 2: 20 };
-    expect(servable(f, 30)).toBe(f);
-    expect(servable(f, 100)).toBe(f);
-  });
-
-  it('scales every product by the same share when demand exceeds the capacity', () => {
-    const s = servable({ 1: 30, 2: 10 }, 20);
-    expect(s[1]).toBeCloseTo(15);
-    expect(s[2]).toBeCloseTo(5);
   });
 });

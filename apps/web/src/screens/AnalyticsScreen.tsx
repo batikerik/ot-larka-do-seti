@@ -337,14 +337,6 @@ function ForecastTable({
               <span className="num text-sm font-bold lg:text-right">
                 <span className="font-normal text-muted lg:hidden">прогноз </span>
                 {formatUnits(p.forecast)}
-                {p.sellable < p.forecast * 0.995 && (
-                  <span
-                    className="block text-xs font-normal text-muted"
-                    title="Касса обслужит не всех: правило закупает под эту часть спроса"
-                  >
-                    касса успеет {formatUnits(p.sellable)}
-                  </span>
-                )}
               </span>
               <span className="num text-right text-sm">
                 <CoefBadge coef={p.coef} days={p.days} />
@@ -566,10 +558,8 @@ function WhyChanged({ data, product: p }: { data: AdaptationResponse; product: F
   if (!last) return null;
   const alpha = data.settings.alpha;
   const ratio = last.actual / last.baseline;
-  // Same weekday, price and service capacity, the old coefficient: isolates the new data.
-  const share = p.forecast > 0 ? p.sellable / p.forecast : 1;
-  const capped = share < 0.995;
-  const before = last.coefBefore * p.baseline * share;
+  // Same weekday and price, the old coefficient: isolates the effect of the new data.
+  const before = last.coefBefore * p.baseline;
   const t = (f: number) => Math.max(1, Math.ceil(f * data.settings.reorderDays));
   const q = (f: number) => Math.max(1, Math.ceil(f * data.settings.orderDays));
   const up = last.coefAfter > last.coefBefore;
@@ -605,12 +595,6 @@ function WhyChanged({ data, product: p }: { data: AdaptationResponse; product: F
         <li>
           Прогноз на день {data.day}: каталог {formatUnits(p.baseline)} {formatCoef(p.coef)} ={' '}
           <b className="num">{formatUnits(p.forecast)} шт.</b>
-          {capped && (
-            <>
-              . Всем покупателям точки касса не успеет: до очереди дойдут примерно{' '}
-              <b className="num">{formatUnits(p.sellable)} шт.</b> — под них правило и закупает
-            </>
-          )}
         </li>
         <li>
           Порог автозаказа: со старым коэффициентом был бы <b className="num">{t(before)}</b> (заказ{' '}
