@@ -262,4 +262,4 @@ npm run e2e     # 3 теста Playwright в браузере
 1. [`docs/PLAN.md`](docs/PLAN.md) — согласованный план (шаг 0).
 2. [`docs/DECISIONS.md`](docs/DECISIONS.md) — решения по шагам 0–9 и раздел «Ошибки и исправления»: где AI ошибался, как это заметили и как исправили.
 3. `git log` — по коммиту на этап, сообщения в формате conventional commits.
-4. `docs/ai-history/` — экспорт самих сессий работы с AI (автор добавляет его отдельно).
+4. [`docs/ai-history/`](docs/ai-history/README.md) — сам диалог: обе сессии работы с AI в Markdown, по файлу на сессию. Собраны из экспорта Claude Code скриптом `scripts/ai-history.mjs`, email и локальные пути скрыты.
