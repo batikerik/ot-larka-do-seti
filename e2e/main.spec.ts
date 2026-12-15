@@ -142,3 +142,26 @@ test('a broken screen shows a message instead of a blank page', async ({ page, r
   await page.getByRole('link', { name: 'Сверка' }).first().click();
   await expect(page.getByRole('status').filter({ hasText: 'Всё сходится' })).toBeVisible();
 });
+
+test('a new game starts over from a stall after confirmation', async ({ page, request }) => {
+  await newGame(request, 42);
+  // Some progress to lose: the owner took 5 000 ₽.
+  await api(request, 'POST', '/operations', {
+    type: 'withdrawal',
+    storeId: 1,
+    amount: 500_000,
+  });
+  await page.goto('/#/growth');
+  await page.reload();
+  await expect(tile(page, 'Касса магазина')).toHaveText(rub('15 000'));
+
+  await page.getByRole('button', { name: 'Начать новую игру' }).click();
+  await dialog(page).getByLabel('Зерно случайности').fill('7');
+  await dialog(page).getByRole('button', { name: 'Начать заново' }).click();
+  await expect(page.getByText('Новая игра начата, зерно 7')).toBeVisible();
+  await expect(page).toHaveURL(/#\/shop$/);
+  await expect(tile(page, 'Касса магазина')).toHaveText(rub('20 000'));
+  await expect(tile(page, 'Кошелёк владельца')).toHaveText(rub('0'));
+  const g = await api<{ seed: number; day: number }>(request, 'GET', '/game');
+  expect(g).toMatchObject({ seed: 7, day: 1 });
+});

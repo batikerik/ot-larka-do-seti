@@ -12,6 +12,7 @@ import {
   Lock,
   MapPin,
   Network,
+  RotateCcw,
   Store,
   Tent,
   UserPlus,
@@ -19,9 +20,16 @@ import {
 } from 'lucide-react';
 import { useId, useState, type ReactNode } from 'react';
 import { ChainMap } from '../components/ChainMap.tsx';
+import { Modal } from '../components/Modal.tsx';
 import { Badge, Button, cx, ErrorBox, Money, SectionTitle, Spinner } from '../components/ui.tsx';
 import { formatMoney, kopecksToInput, parseRubles } from '../lib/format.ts';
-import { useAdvanceStage, useCashier, useOpenStore, useProgress } from '../lib/queries.ts';
+import {
+  useAdvanceStage,
+  useCashier,
+  useNewGame,
+  useOpenStore,
+  useProgress,
+} from '../lib/queries.ts';
 import { useSetStore } from '../lib/store-context.tsx';
 import { useToast } from '../lib/toast.ts';
 
@@ -75,7 +83,84 @@ export function GrowthScreen({ game }: { game: GameView }) {
           </li>
         </ul>
       </section>
+      <NewGame game={game} />
     </div>
+  );
+}
+
+/** Start over from a stall. The journal cannot be deleted row by row, so the game is recreated. */
+function NewGame({ game }: { game: GameView }) {
+  const [open, setOpen] = useState(false);
+  const [seedInput, setSeedInput] = useState(String(game.seed));
+  const newGame = useNewGame();
+  const setStore = useSetStore();
+  const toast = useToast();
+  const seedId = useId();
+  const seed = /^\d{1,9}$/.test(seedInput.trim()) ? Number(seedInput.trim()) : null;
+
+  return (
+    <section className="card flex flex-wrap items-center justify-between gap-3 p-4 text-sm sm:p-5">
+      <div>
+        <SectionTitle>Новая игра</SectionTitle>
+        <p className="text-ink-2">
+          Начать заново с ларька. Зерно игры: <span className="num">{game.seed}</span> — с тем же
+          зерном и теми же действиями игра пройдёт точно так же.
+        </p>
+      </div>
+      <Button variant="ghost" icon={RotateCcw} onClick={() => setOpen(true)}>
+        Начать новую игру
+      </Button>
+      <Modal open={open} onClose={() => setOpen(false)} title="Начать новую игру?">
+        <form
+          className="flex flex-col gap-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (seed === null) return;
+            newGame.mutate(seed, {
+              onSuccess: () => {
+                setOpen(false);
+                setStore(1);
+                window.location.hash = '#/shop';
+                toast({ message: `Новая игра начата, зерно ${seed}` });
+              },
+              onError: (err) => toast({ tone: 'error', message: err.message }),
+            });
+          }}
+        >
+          <p className="text-ink-2">
+            Удалятся все точки, журнал операций, правила и адаптация. Отменить это нельзя.
+          </p>
+          <label htmlFor={seedId} className="flex flex-col gap-1 font-semibold">
+            Зерно случайности
+            <input
+              id={seedId}
+              inputMode="numeric"
+              value={seedInput}
+              onChange={(e) => setSeedInput(e.target.value)}
+              aria-invalid={seed === null}
+              className="num w-full rounded-xl bg-paper px-3 py-2 font-semibold ring-1 ring-line"
+            />
+            <span className="text-xs font-normal text-muted">
+              Целое число от 0 до 999 999 999. Одинаковое зерно — одинаковые покупатели.
+            </span>
+          </label>
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" type="button" onClick={() => setOpen(false)}>
+              Отмена
+            </Button>
+            <Button
+              variant="danger"
+              type="submit"
+              icon={RotateCcw}
+              loading={newGame.isPending}
+              disabled={seed === null}
+            >
+              Начать заново
+            </Button>
+          </div>
+        </form>
+      </Modal>
+    </section>
   );
 }
 
