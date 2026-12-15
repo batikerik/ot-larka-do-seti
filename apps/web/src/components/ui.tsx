@@ -15,6 +15,16 @@ const VARIANTS: Record<Variant, string> = {
   danger: 'bg-loss text-white hover:brightness-110',
 };
 
+/** Button look, also for links that act as buttons (a file download). */
+export function buttonClass(variant: Variant = 'secondary', className?: string) {
+  return cx(
+    'inline-flex min-h-10 items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-bold transition',
+    'disabled:cursor-not-allowed disabled:opacity-50 active:translate-y-px',
+    VARIANTS[variant],
+    className,
+  );
+}
+
 export function Button({
   variant = 'secondary',
   icon: Icon,
@@ -32,12 +42,7 @@ export function Button({
       type="button"
       {...props}
       disabled={props.disabled || loading}
-      className={cx(
-        'inline-flex min-h-10 items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-bold transition',
-        'disabled:cursor-not-allowed disabled:opacity-50 active:translate-y-px',
-        VARIANTS[variant],
-        className,
-      )}
+      className={buttonClass(variant, className)}
     >
       {loading ? (
         <LoaderCircle className="size-4 animate-spin" aria-hidden />

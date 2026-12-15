@@ -1,11 +1,12 @@
 import {
+  EXPENSE_LABELS,
   formatMoney,
-  type OperationSource,
-  type OperationType,
+  OPERATION_LABELS,
+  SOURCE_LABELS,
   type OperationView,
 } from '@game/domain';
 
-export { formatMoney };
+export { EXPENSE_LABELS, formatMoney, OPERATION_LABELS, SOURCE_LABELS };
 
 /** "1 200,50" / "1200.5" / "1 200" → kopecks; null when not a valid positive amount. */
 export function parseRubles(input: string): number | null {
@@ -29,29 +30,6 @@ export function plural(n: number, one: string, few: string, many: string): strin
   if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return few;
   return many;
 }
-
-export const OPERATION_LABELS: Record<OperationType, string> = {
-  capital: 'Стартовый капитал',
-  purchase: 'Поставка',
-  sale: 'Продажа',
-  sale_missed: 'Упущенный спрос',
-  expense: 'Расход',
-  withdrawal: 'Вывод владельцу',
-  deposit: 'Взнос владельца',
-  transfer: 'Перемещение',
-  upgrade: 'Расширение',
-  order_rejected: 'Заказ отклонён',
-  price_change: 'Смена цены',
-};
-
-export const SOURCE_LABELS: Record<OperationSource, string> = {
-  player: 'Игрок',
-  automation: 'Автоматизация',
-  simulation: 'Симуляция',
-  system: 'Игра',
-};
-
-export const EXPENSE_LABELS = { rent: 'Аренда', salary: 'Зарплата', delivery: 'Доставка' } as const;
 
 /** Short human summary of the goods in an operation: "Вода ×3, Хлеб ×1". */
 export function describeLines(op: Pick<OperationView, 'lines'>): string {

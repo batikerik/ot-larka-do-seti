@@ -12,3 +12,5 @@ export * from './rng.ts';
 export * from './simulation.ts';
 export * from './progression.ts';
 export * from './adaptation.ts';
+export * from './labels.ts';
+export * from './csv.ts';

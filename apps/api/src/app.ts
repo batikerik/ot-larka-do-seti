@@ -16,7 +16,12 @@ import Fastify from 'fastify';
 import { z, ZodError } from 'zod';
 import { openDatabase, type Db } from './db/database.ts';
 import { buildAdaptation, resetAdaptation } from './game/adaptation.ts';
-import { buildPeriodReport, buildReconciliation, listOperations } from './game/queries.ts';
+import {
+  buildPeriodReport,
+  buildReconciliation,
+  exportOperationsCsv,
+  listOperations,
+} from './game/queries.ts';
 import { listDayReports } from './game/days.ts';
 import { buildProgress } from './game/progress.ts';
 import { createRule, deleteRule, listRules, updateRule } from './game/rules.ts';
@@ -101,6 +106,16 @@ export function buildApp(options: AppOptions = {}) {
   });
 
   app.get('/api/operations', (req) => listOperations(db, operationsQuerySchema.parse(req.query)));
+
+  // The journal table's filters; paging and sorting do not apply to a file.
+  app.get('/api/operations.csv', (req, reply) => {
+    const q = operationsQuerySchema.parse(req.query);
+    const day = game.getGame().day;
+    return reply
+      .header('content-type', 'text/csv; charset=utf-8')
+      .header('content-disposition', `attachment; filename="journal-day-${day}.csv"`)
+      .send(exportOperationsCsv(db, q));
+  });
 
   app.get('/api/reports', (req) => buildPeriodReport(db, reportQuerySchema.parse(req.query)));
 

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 import { api, automateAll, newGame, playToShop, tile } from './helpers.ts';
 
 /** "19 200" → /^19\s200\s₽$/: money is formatted with non-breaking spaces. */
@@ -65,6 +66,27 @@ test('main scenario: stall → delivery, sale, owner money → rule → 30 days 
   await test.step('the journal has every operation so far: 5 of them', async () => {
     await page.getByRole('link', { name: 'Журнал операций' }).first().click();
     await expect(page.getByLabel('Итог по отфильтрованным операциям')).toContainText('5 операций');
+  });
+
+  await test.step('the journal downloads as CSV with the same operations', async () => {
+    const download = page.waitForEvent('download');
+    await page.getByRole('link', { name: 'Скачать журнал (CSV)' }).click();
+    const file = await download;
+    expect(file.suggestedFilename()).toBe('journal-day-1.csv');
+    const text = readFileSync(await file.path(), 'utf8');
+    const rows = text
+      .replace(/^\uFEFF/, '')
+      .trimEnd()
+      .split('\r\n');
+    expect(rows[0]).toMatch(/^№ операции;День;Точка;Тип;/);
+    // Capital, purchase (one product), delivery, sale, withdrawal: one row each.
+    expect(rows.slice(1).map((r) => r.split(';')[3])).toEqual([
+      'Стартовый капитал',
+      'Поставка',
+      'Расход',
+      'Продажа',
+      'Вывод владельцу',
+    ]);
   });
 
   await test.step('grow to a shop (played through the API) and add a rule in the UI', async () => {

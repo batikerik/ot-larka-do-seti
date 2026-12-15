@@ -5,10 +5,20 @@ import {
   type OperationView,
 } from '@game/domain';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { ArrowDown, ArrowUp, FilterX, ScrollText, Search } from 'lucide-react';
+import { ArrowDown, ArrowUp, Download, FilterX, ScrollText, Search } from 'lucide-react';
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { OPERATION_ICONS, operationTitle } from '../components/Feed.tsx';
-import { Badge, Button, Empty, ErrorBox, Money, Spinner, cx } from '../components/ui.tsx';
+import {
+  Badge,
+  Button,
+  buttonClass,
+  Empty,
+  ErrorBox,
+  Money,
+  Spinner,
+  cx,
+} from '../components/ui.tsx';
+import { toQuery } from '../lib/api.ts';
 import { OPERATION_LABELS, SOURCE_LABELS, formatMoney, plural, signedQty } from '../lib/format.ts';
 import { useJournal, type JournalFilters } from '../lib/queries.ts';
 
@@ -43,11 +53,23 @@ export function JournalScreen({ game }: { game: GameView }) {
 
   return (
     <section className="card flex flex-col p-4 sm:p-5">
-      <div className="mb-3">
-        <h1 className="font-display text-xl font-semibold">Журнал операций</h1>
-        <p className="text-sm text-muted">
-          Каждая поставка, продажа, расход и вывод денег. Записи не редактируются и не удаляются.
-        </p>
+      <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="font-display text-xl font-semibold">Журнал операций</h1>
+          <p className="text-sm text-muted">
+            Каждая поставка, продажа, расход и вывод денег. Записи не редактируются и не удаляются.
+          </p>
+        </div>
+        {/* A plain link: the browser downloads the file the server builds with these filters. */}
+        <a
+          href={`/api/operations.csv${toQuery({ ...effective, sort: undefined, order: undefined })}`}
+          download
+          className={buttonClass('secondary')}
+          title="Все найденные операции, с теми же фильтрами, что в таблице. Открывается в Excel."
+        >
+          <Download className="size-4" aria-hidden />
+          {isFiltered ? 'Скачать найденное (CSV)' : 'Скачать журнал (CSV)'}
+        </a>
       </div>
 
       {/* Filters */}

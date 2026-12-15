@@ -1,5 +1,7 @@
 import {
   buildReport,
+  csvHeaderRow,
+  operationCsvRows,
   reconcile,
   type Balances,
   type OperationLine,
@@ -149,6 +151,26 @@ export function listOperations(db: Db, q: OperationsQuery): OperationsPage {
       .get(filter.params) as number;
   }
   return { rows: hydrate(db, rows), totals: { ...totals, qtyDelta } };
+}
+
+/**
+ * The whole filtered journal as CSV (oldest first), with the same filter as the table and its
+ * totals, so the file's sums match the totals bar. Prefixed with a BOM so Excel reads UTF-8.
+ */
+export function exportOperationsCsv(db: Db, q: Partial<OperationsQuery>): string {
+  const filter = operationsFilter(q);
+  const rows = db
+    .prepare(
+      `SELECT ${OP_COLUMNS} FROM operations o JOIN stores s ON s.id = o.store_id ${filter.sql}
+       ORDER BY o.id`,
+    )
+    .all(filter.params) as OpRow[];
+  const out = ['\uFEFF' + csvHeaderRow()];
+  const CHUNK = 1000;
+  for (let i = 0; i < rows.length; i += CHUNK) {
+    for (const op of hydrate(db, rows.slice(i, i + CHUNK))) out.push(...operationCsvRows(op));
+  }
+  return out.join('\r\n') + '\r\n';
 }
 
 export function buildPeriodReport(db: Db, q: ReportQuery): ReportResponse {
