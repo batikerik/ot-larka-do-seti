@@ -7,7 +7,7 @@ describe('parseRubles', () => {
     ['1 200,50', 120_050],
     ['1200.5', 120_050],
     ['0,01', 1],
-    ['1 000 ₽', 100_000],
+    ['1\u00a0000 ₽', 100_000], // pasted from a formatted amount
   ])('%s → %i kopecks', (input, expected) => {
     expect(parseRubles(input)).toBe(expected);
   });
