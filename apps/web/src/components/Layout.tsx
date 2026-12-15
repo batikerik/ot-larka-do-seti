@@ -8,7 +8,7 @@ import {
   Warehouse,
   type LucideIcon,
 } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import type { Route } from '../lib/router.ts';
 import { cx } from './ui.tsx';
 
@@ -33,8 +33,34 @@ export function Layout({
   top: ReactNode;
   children: ReactNode;
 }) {
+  const main = useRef<HTMLElement>(null);
+  const first = useRef(true);
+  // Screen readers and keyboard users: the tab title names the screen, and after navigation
+  // focus moves to the new content instead of staying on the menu link.
+  useEffect(() => {
+    const label = NAV.find((n) => n.route === route)?.label ?? '';
+    document.title = `${label} — От ларька до сети`;
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    // A hash change keeps the scroll position: a new screen should start at its top.
+    window.scrollTo(0, 0);
+    main.current?.focus({ preventScroll: true });
+  }, [route]);
+
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[15rem_1fr]">
+      <a
+        href="#main"
+        onClick={(e) => {
+          e.preventDefault();
+          main.current?.focus();
+        }}
+        className="sr-only z-50 rounded-xl bg-ink px-4 py-2 font-bold text-white focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
+      >
+        Перейти к содержимому
+      </a>
       <aside className="sticky top-0 hidden h-dvh flex-col gap-1 border-r border-line bg-paper-2/60 p-4 lg:flex">
         <a href="#/shop" className="mb-6 block px-2 pt-2">
           <span className="font-display text-xl leading-tight font-extrabold text-terra">
@@ -64,7 +90,12 @@ export function Layout({
 
       <div className="flex min-w-0 flex-col pb-20 lg:pb-0">
         {top}
-        <main className="mx-auto w-full max-w-7xl flex-1 px-3 py-4 sm:px-6 sm:py-6">
+        <main
+          id="main"
+          ref={main}
+          tabIndex={-1}
+          className="mx-auto w-full max-w-7xl flex-1 px-3 py-4 outline-none sm:px-6 sm:py-6"
+        >
           {children}
         </main>
       </div>
@@ -80,7 +111,7 @@ export function Layout({
             aria-current={route === r ? 'page' : undefined}
             className={cx(
               'flex flex-col items-center gap-0.5 py-2 text-[10px] font-bold',
-              route === r ? 'text-terra' : 'text-muted',
+              route === r ? 'text-terra-dark' : 'text-muted',
             )}
           >
             <Icon className="size-5" aria-hidden />

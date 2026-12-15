@@ -87,6 +87,8 @@ function Tile({
   };
   return (
     <div
+      role="group"
+      aria-label={label}
       title={title}
       className={cx(
         'min-w-[7.5rem] flex-1 rounded-xl px-3 py-1.5 ring-1 sm:flex-none',

@@ -140,7 +140,7 @@ function Totals({ reports, onNavigate }: { reports: DayReport[]; onNavigate: () 
                 <a
                   href="#/automation"
                   onClick={onNavigate}
-                  className="font-bold text-terra underline"
+                  className="font-bold text-terra-dark underline"
                 >
                   К автоматизации
                 </a>

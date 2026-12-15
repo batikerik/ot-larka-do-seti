@@ -32,7 +32,7 @@ export function AutomationScreen({ game }: { game: GameView }) {
             Пока у вас ларёк, закупки и продажи — вручную. Когда ларёк станет магазином, здесь
             появятся правила: «если остаток меньше порога — заказать N шт.».
           </p>
-          <a href="#/growth" className="mt-2 inline-block font-bold text-terra underline">
+          <a href="#/growth" className="mt-2 inline-block font-bold text-terra-dark underline">
             Что нужно для магазина
           </a>
         </Empty>
@@ -120,7 +120,7 @@ export function AutomationScreen({ game }: { game: GameView }) {
               Без правила: {uncovered.map((s) => s.name).join(', ')}.{' '}
               <button
                 type="button"
-                className="font-bold text-terra underline"
+                className="font-bold text-terra-dark underline"
                 onClick={() => void quickStart()}
                 disabled={mutation.isPending}
               >

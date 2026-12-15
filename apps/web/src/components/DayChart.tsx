@@ -10,7 +10,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 
 export const CHART_COLORS = {
   fact: '#2b7fc0',
   forecast: '#c8553d',
-  reference: '#7a6a58',
+  reference: '#6f6050',
   grid: '#e2d5c0',
   surface: '#fffaf2',
 } as const;

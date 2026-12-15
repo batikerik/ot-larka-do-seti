@@ -68,7 +68,7 @@ export function ChainMap({
               {r.name}
             </span>
             <MapPin
-              className={cx(r.profit >= 0 ? 'text-terra' : 'text-loss', 'drop-shadow')}
+              className={cx(r.profit >= 0 ? 'text-terra-dark' : 'text-loss', 'drop-shadow')}
               style={{ width: `${size}rem`, height: `${size}rem` }}
               fill="currentColor"
               stroke="white"

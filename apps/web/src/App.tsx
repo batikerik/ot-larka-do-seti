@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { DayReportDialog } from './components/DayReportDialog.tsx';
+import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import { KpiBar } from './components/KpiBar.tsx';
 import { Layout } from './components/Layout.tsx';
 import { ErrorBox, Spinner } from './components/ui.tsx';
@@ -41,13 +42,15 @@ export function App() {
           onNavigate={navigate}
           top={<KpiBar game={game.data} storeId={storeId} />}
         >
-          {route === 'shop' && <ShopScreen game={game.data} />}
-          {route === 'stock' && <StockScreen game={game.data} />}
-          {route === 'journal' && <JournalScreen game={game.data} />}
-          {route === 'reconciliation' && <ReconciliationScreen />}
-          {route === 'automation' && <AutomationScreen game={game.data} />}
-          {route === 'growth' && <GrowthScreen game={game.data} />}
-          {route === 'analytics' && <AnalyticsScreen game={game.data} />}
+          <ErrorBoundary key={route}>
+            {route === 'shop' && <ShopScreen game={game.data} />}
+            {route === 'stock' && <StockScreen game={game.data} />}
+            {route === 'journal' && <JournalScreen game={game.data} />}
+            {route === 'reconciliation' && <ReconciliationScreen />}
+            {route === 'automation' && <AutomationScreen game={game.data} />}
+            {route === 'growth' && <GrowthScreen game={game.data} />}
+            {route === 'analytics' && <AnalyticsScreen game={game.data} />}
+          </ErrorBoundary>
         </Layout>
         <DayReportDialog game={game.data} />
       </DayRunnerProvider>

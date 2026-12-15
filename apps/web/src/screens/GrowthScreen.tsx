@@ -326,7 +326,7 @@ function NetworkDashboard({ rows }: { rows: NetworkStoreRow[] }) {
                   <button
                     type="button"
                     onClick={() => goTo(r.storeId)}
-                    className="text-left font-semibold hover:text-terra"
+                    className="text-left font-semibold hover:text-terra-dark"
                   >
                     {r.name}
                   </button>

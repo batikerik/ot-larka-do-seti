@@ -3,6 +3,7 @@ import {
   adaptiveOrder,
   baselineCustomers,
   estimateOf,
+  servable,
   stageAtLeast,
   START,
   UNITS_PER_CUSTOMER,
@@ -93,6 +94,8 @@ export function nextDayForecasts(db: Db): {
   day: number;
   baseline: Forecasts;
   forecast: Forecasts;
+  /** The forecast limited to what each store can serve: what adaptive rules order for. */
+  sellable: Forecasts;
 } {
   const g = gameRow(db);
   const params = buildDayParams(db, g.day, g.seed, START.deliveryFee);
@@ -111,7 +114,14 @@ export function nextDayForecasts(db: Db): {
     (forecast[r.store_id] ??= {})[r.product_id] =
       base * estimateOf(estimates, r.store_id, r.product_id).coef;
   }
-  return { day: g.day, baseline, forecast };
+  const sellable: Forecasts = {};
+  for (const [storeId, byProduct] of Object.entries(forecast)) {
+    const cfg = params.stores[Number(storeId)];
+    sellable[Number(storeId)] = cfg
+      ? servable(byProduct, cfg.serviceCapacity * UNITS_PER_CUSTOMER)
+      : byProduct;
+  }
+  return { day: g.day, baseline, forecast, sellable };
 }
 
 interface HistoryRow {
@@ -145,7 +155,7 @@ const toPoint = (r: HistoryRow): AdaptationPoint => ({
 export function buildAdaptation(db: Db, storeId: number, days: number): AdaptationResponse | null {
   if (!db.prepare('SELECT 1 FROM stores WHERE id = ?').get(storeId)) return null;
   const g = gameRow(db);
-  const { baseline, forecast } = nextDayForecasts(db);
+  const { baseline, forecast, sellable } = nextDayForecasts(db);
   const estimates = loadAdaptation(db);
 
   const history = (
@@ -177,6 +187,7 @@ export function buildAdaptation(db: Db, storeId: number, days: number): Adaptati
       .all(storeId) as Pick<ForecastRow, 'productId' | 'name' | 'icon' | 'price' | 'qty'>[]
   ).map((p): ForecastRow => {
     const f = forecast[storeId]?.[p.productId] ?? 0;
+    const s = sellable[storeId]?.[p.productId] ?? 0;
     const e = estimateOf(estimates, storeId, p.productId);
     const rule = ruleStmt.get(storeId, p.productId) as
       | { id: number; adaptive: number; enabled: number; threshold: number; orderQty: number }
@@ -186,9 +197,10 @@ export function buildAdaptation(db: Db, storeId: number, days: number): Adaptati
       ...p,
       baseline: baseline[storeId]?.[p.productId] ?? 0,
       forecast: f,
+      sellable: s,
       coef: e.coef,
       days: e.days,
-      recommended: adaptiveOrder(f),
+      recommended: adaptiveOrder(s),
       rule: rule ? { ...rule, adaptive: rule.adaptive === 1, enabled: rule.enabled === 1 } : null,
       last: last ? toPoint(last) : null,
     };
