@@ -12,6 +12,7 @@ import {
   openStoreSchema,
   type ApiErrorBody,
 } from '@game/domain';
+import fastifyStatic from '@fastify/static';
 import Fastify from 'fastify';
 import { z, ZodError } from 'zod';
 import { openDatabase, type Db } from './db/database.ts';
@@ -34,6 +35,8 @@ export interface AppOptions {
   dbPath?: string;
   /** An already open database (tests that need to prepare state directly). */
   db?: Db;
+  /** Folder with the built web app (apps/web/dist) to serve at `/`, so one process runs the game. */
+  webDir?: string;
 }
 
 export function buildApp(options: AppOptions = {}) {
@@ -73,6 +76,8 @@ export function buildApp(options: AppOptions = {}) {
     };
     return reply.status(status).send(body);
   });
+
+  if (options.webDir) app.register(fastifyStatic, { root: options.webDir });
 
   app.get('/api/health', () => ({ ok: true }));
 

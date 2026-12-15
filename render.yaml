@@ -1,0 +1,19 @@
+# Render Blueprint: the demo link. One web service runs the API and serves the built game.
+# The free plan has no persistent disk: the game starts over after the service sleeps.
+services:
+  - type: web
+    name: ot-larka-do-seti
+    runtime: node
+    plan: free
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: '24'
+      - key: HOST
+        value: 0.0.0.0
+      - key: API_PORT
+        value: '10000'
+      - key: PORT
+        value: '10000'
